@@ -34,7 +34,8 @@ if project_home := os.environ.get("CYBEROGRE_HOME"):
 elif data_home := os.environ.get("DATA"):
     WORK_DIR = (Path(data_home).expanduser() / "CyberOgre").resolve()
 else:
-    WORK_DIR = ROOT
+    local_data_dir = Path.home() / "Files" / "Data" / "CyberOgre"
+    WORK_DIR = local_data_dir.resolve() if local_data_dir.is_dir() else ROOT
 
 MODELS_DIR = WORK_DIR / "models"
 BASE_MODEL_DIR = MODELS_DIR / "base"          # HF weights

@@ -39,7 +39,7 @@ python src/chat.py              # add --model qwen2.5:3b for the untuned baselin
 
 ## Privacy
 
-Keep chat exports and generated artifacts local. The pipeline uses `CYBEROGRE_HOME` when set, then `$DATA/CyberOgre` when `DATA` is set, and falls back to `src/`. Git ignores generated artifacts in the repository fallback.
+Keep chat exports and generated artifacts local. The pipeline uses `CYBEROGRE_HOME` when set, then `$DATA/CyberOgre` when `DATA` is set, then an existing `~/Files/Data/CyberOgre` directory. It falls back to `src/` on machines without any of those locations configured. Git ignores generated artifacts in the repository fallback.
 
 ## Project references
 

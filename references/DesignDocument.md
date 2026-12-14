@@ -22,15 +22,16 @@ The pipeline uses the original Hugging Face model weights for training. The matc
 
 ## Local data directory
 
-On Julian's machine, `$DATA` is set to `/home/julian-zim/Files/Data`, so the external CyberOgre data directory is `/home/julian-zim/Files/Data/CyberOgre`. The table shows paths relative to that directory.
+On Julian's machine, the external CyberOgre data directory is `/home/julian-zim/Files/Data/CyberOgre`. The pipeline can locate it when Python starts without `$DATA`. The table shows paths relative to that directory.
 
 | Path | Observed contents or configured purpose |
 | --- | --- |
 | `Chat/` | Contains a JSON Lines file labeled obfuscated. It is suitable for format checks. Training requires consistent sender names and message text. |
 | `Chat/SignalExport/` | The destination configured in [`export-chats.sh`](../export-chats.sh). This directory was absent when the layout was checked. |
 | `models/base/` | Contains two safetensors files, model configuration, tokenizer files, and a `.cache/` directory. |
+| `tools/llama.cpp/` | Contains the converter and the compiled quantizer used for Ollama export. |
 
-The dataset builder takes the raw export path as a command-line argument. All Python stages resolve their working directory from `CYBEROGRE_HOME` if set, then `$DATA/CyberOgre` if `DATA` is set. Both variables are optional. Without either, the pipeline uses `src/`. To reuse artifacts from an earlier checkout-local run when `DATA` is set, point `CYBEROGRE_HOME` at that checkout's `src/`.
+The dataset builder takes the raw export path as a command-line argument. All Python stages use the same working directory. They check `CYBEROGRE_HOME` first, then `$DATA/CyberOgre` if `DATA` is set, then an existing `~/Files/Data/CyberOgre` directory. If none applies, they use `src/`. To reuse artifacts from an earlier checkout-local run, point `CYBEROGRE_HOME` at that checkout's `src/`.
 
 ## Export and dataset contract
 
