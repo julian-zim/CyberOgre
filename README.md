@@ -4,7 +4,7 @@ CyberOgre fine-tunes a small language model on your group chat and runs the resu
 
 ## Setup
 
-Use Python 3.11–3.12. For example, from the repository root with Python 3.12 installed:
+The setup below uses Python 3.12. The local GPU training and export checks also ran in the existing Python 3.14.4 environment.
 
 ```bash
 python3.12 -m venv .venv
@@ -14,6 +14,7 @@ python -m pip install -r requirements.txt
 ```
 
 Make sure the Ollama server is running (`ollama serve`, or the system service/snap).
+The export step also uses the [llama.cpp converter and quantizer](references/DesignDocument.md#ollama-export).
 
 ## Usage
 
@@ -25,7 +26,7 @@ Make sure the Ollama server is running (`ollama serve`, or the system service/sn
 python src/fetch_model.py        # add --skip-hf if the base weights are already present
 python src/build_dataset.py /path/to/export
 python src/finetune.py          # add --resume to continue from a checkpoint
-python src/export_to_ollama.py
+python src/export_to_ollama.py   # add --merge-device cuda when system RAM is tight
 python src/chat.py              # add --model qwen2.5:3b for the untuned baseline
 ```
 

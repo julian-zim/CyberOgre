@@ -23,8 +23,8 @@ HF_BASE_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 
 # Name of the finetuned model inside Ollama.
 OLLAMA_FINETUNED_MODEL = "friends-bot"
-# Quantization used by `ollama create` (q4_K_M is small and good; q8_0 is higher quality).
-OLLAMA_QUANTIZATION = "q4_K_M"
+# GGUF quantization used by llama-quantize.
+OLLAMA_QUANTIZATION = "Q4_K_M"
 
 # --------------------------------------------------------------------------- #
 # Paths

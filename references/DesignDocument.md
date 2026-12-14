@@ -16,7 +16,7 @@ The pipeline uses the original Hugging Face model weights for training. The matc
 | [`src/build_dataset.py`](../src/build_dataset.py) | Processes one or more exports and writes `data/train.jsonl`, `data/val.jsonl`, and `data/participants.json`. |
 | [`src/prompt_format.py`](../src/prompt_format.py) | Defines the shared transcript format, system prompt, completion format, and reply parsing. |
 | [`src/finetune.py`](../src/finetune.py) | Trains the QLoRA adapter on CUDA, writes checkpoints to `outputs/checkpoints/`, and saves the adapter and tokenizer to `models/lora_adapter/`. `--resume` continues from the latest checkpoint. |
-| [`src/export_to_ollama.py`](../src/export_to_ollama.py) | Loads the base model in fp16 on CPU, merges the adapter, saves safetensors and tokenizer files in `models/merged/`, and creates the Ollama model from the generated `Modelfile`. The Modelfile uses the base Ollama template. `--skip-merge` reuses existing merged weights. |
+| [`src/export_to_ollama.py`](../src/export_to_ollama.py) | Merges the adapter in fp16 on CPU or CUDA into `models/merged/`, converts and quantizes it with llama.cpp into `models/merged.gguf`, and registers it in Ollama using the baseline chat template. |
 | [`src/chat.py`](../src/chat.py) | Reads participant metadata and sends generation requests to Ollama's `/api/chat` endpoint. |
 
 ## Local data directory
@@ -50,7 +50,7 @@ The dataset builder takes the raw export path as a command-line argument. All Py
 
 ## Running and verifying changes
 
-Follow the [README setup](../README.md#setup) for Python 3.11–3.12, CUDA-enabled PyTorch, dependencies, and a running Ollama server. Set `USER_NAME` in `src/config.py` to the display name in the export. From the repository root, run:
+Follow the [README setup](../README.md#setup) for Python, CUDA-enabled PyTorch, dependencies, and a running Ollama server. Set `USER_NAME` in `src/config.py` to the display name in the export. From the repository root, run:
 
 ```bash
 python src/fetch_model.py
@@ -61,6 +61,22 @@ python src/chat.py
 ```
 
 Use `python src/chat.py --model qwen2.5:3b` to compare the untuned baseline using the same participant metadata. For parser or dataset changes, build from a small synthetic export and inspect participant names, chronological context, and JSONL output. The repository has no configured test suite, coverage threshold, or linter.
+
+## Ollama export
+
+The installed Ollama 0.40 release does not accept direct Safetensors imports for Qwen2. The exporter uses llama.cpp to convert the merged model to GGUF, applies `Q4_K_M` quantization before import, and keeps the quantized GGUF alongside the merged model. The intermediate full-precision GGUF is temporary.
+
+The exporter looks for [llama.cpp](https://github.com/ggml-org/llama.cpp) in `tools/llama.cpp` under the working directory. To install it in a different location, use a C and C++ toolchain and CMake to build the quantizer, then supply the path to the exporter:
+
+```bash
+llama_cpp_dir=/path/to/llama.cpp
+git clone --depth 1 --branch v1.1.1 https://github.com/ggml-org/llama.cpp.git "$llama_cpp_dir"
+cmake -S "$llama_cpp_dir" -B "$llama_cpp_dir/build" -DGGML_CUDA=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_TOOLS=ON
+cmake --build "$llama_cpp_dir/build" --target llama-quantize -j 4
+python src/export_to_ollama.py --llama-cpp-dir "$llama_cpp_dir"
+```
+
+The export defaults to a CPU merge. Use `--merge-device cuda` when system RAM is tight and the GPU can hold the full fp16 model. The merged Safetensors are written in shards of about 1 GB. `--skip-merge` reconverts existing merged weights, and `--model NAME` selects the Ollama registration name for a separate export test.
 
 ## Private and generated files
 

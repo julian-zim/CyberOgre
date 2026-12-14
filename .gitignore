@@ -8,6 +8,7 @@ __pycache__/
 /src/models/
 /src/outputs/
 /src/Modelfile
+/src/tools/llama.cpp/
 
 # IDE
 .idea
