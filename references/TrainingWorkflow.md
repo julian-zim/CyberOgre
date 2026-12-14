@@ -37,7 +37,9 @@ CYBEROGRE_RUN=pilot-lr1 python src/export_to_ollama.py --merge-device cuda
 python src/evaluate.py --limit 128 --report-name learning-rate --model qwen2.5:3b --model friends-bot-pilot-lr2 --model friends-bot-pilot-lr1
 ```
 
-Resume an interrupted run by repeating the same training command with `--resume`. Use a new run name when changing the planned step budget or other settings. The trainer restores the best validation-loss adapter within a run. Compare speaker scores and replies between runs before choosing the final settings.
+Resume an interrupted run by repeating the same training command with `--resume`. The trainer uses the newest complete checkpoint. If the interruption came before the first complete checkpoint, restart under a new run name. Use a new run name when changing the planned step budget or other settings. The trainer restores the best validation-loss adapter within a run. Compare speaker scores and replies between runs before choosing the final settings.
+
+`--eval-steps` sets both the evaluation and checkpoint intervals. The default is 500 optimizer steps. Choose this interval before starting, since it determines how much work may need to be repeated after an interruption and how often the trainer checks for early stopping.
 
 For two finalists, add `--review 20 --report-name finalists` to an evaluation command with exactly two models. The local review file presents replies as A and B with the recorded speaker supplied to each model. Record which reply better fits the context and which sounds more like that person, allowing ties when appropriate. Open the metrics report for the blinding key after scoring. Review files contain held-out text and stay within the run's `outputs/` directory. Use a distinct report name for each comparison you want to keep.
 

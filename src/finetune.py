@@ -3,10 +3,13 @@ import argparse
 import json
 import math
 from importlib.metadata import version
+from pathlib import Path
+from zipfile import is_zipfile
 
 import torch
 from datasets import load_dataset
 from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+from safetensors import SafetensorError, safe_open
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
@@ -98,6 +101,30 @@ def training_recipe(args: argparse.Namespace, manifest: dict, use_bf16: bool) ->
     }
 
 
+def resumable_checkpoint(precision: str) -> Path | None:
+    candidates = []
+    for path in config.CHECKPOINT_DIR.glob('checkpoint-*'):
+        suffix = path.name.removeprefix('checkpoint-')
+        if suffix.isascii() and suffix.isdecimal() and path.is_dir():
+            candidates.append((int(suffix), path))
+    state_archives = ['optimizer.pt', 'scheduler.pt', 'rng_state.pth']
+    if precision == 'fp16':
+        state_archives.append('scaler.pt')
+
+    for step, path in sorted(candidates, reverse=True):
+        try:
+            state = read_json(path / 'trainer_state.json')
+            if state.get('global_step') != step or not all(is_zipfile(path / name) for name in state_archives):
+                continue
+            read_json(path / 'adapter_config.json')
+            with safe_open(str(path / 'adapter_model.safetensors'), framework='numpy') as adapter:
+                if adapter.keys():
+                    return path
+        except (OSError, ValueError, SafetensorError):
+            continue
+    return None
+
+
 def open_training_run(recipe: dict, resume: bool) -> tuple[str | None, dict]:
     checkpoint = get_last_checkpoint(str(config.CHECKPOINT_DIR)) if config.CHECKPOINT_DIR.is_dir() else None
     if resume:
@@ -108,6 +135,12 @@ def open_training_run(recipe: dict, resume: bool) -> tuple[str | None, dict]:
             raise ValueError('Resume settings, dataset, or base model differ from the saved run. Select a new CYBEROGRE_RUN.')
         if receipt.get('status') == 'complete':
             raise ValueError('This run already completed. Select a new CYBEROGRE_RUN for another trial.')
+        recoverable = resumable_checkpoint(recipe['precision'])
+        if recoverable is None:
+            raise ValueError('This run has no complete checkpoint to resume. Select a new CYBEROGRE_RUN to restart.')
+        if recoverable != Path(checkpoint):
+            print(f'{Path(checkpoint).name} is incomplete. Resuming from {recoverable.name}.', flush=True)
+        checkpoint = str(recoverable)
     elif checkpoint is not None or config.ADAPTER_DIR.exists():
         raise ValueError('This run already has training artifacts. Use --resume for an interrupted run or select a new CYBEROGRE_RUN.')
     receipt = {'version': TRAINING_VERSION, 'recipe': recipe, 'status': 'training',
@@ -228,7 +261,7 @@ def train(args: argparse.Namespace) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--resume', action='store_true', help='resume the latest checkpoint of the same run')
+    parser.add_argument('--resume', action='store_true', help='resume the latest complete checkpoint of the same run')
     parser.add_argument('--learning-rate', type=positive_float, default=config.LEARNING_RATE)
     parser.add_argument('--epochs', type=positive_int, default=config.NUM_EPOCHS, help='maximum complete passes over training data')
     parser.add_argument('--max-steps', type=positive_int, help='limit optimizer steps for a pilot')
