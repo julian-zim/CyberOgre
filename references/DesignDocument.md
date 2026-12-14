@@ -1,0 +1,54 @@
+# CyberOgre Design Document
+
+## Purpose and boundaries
+
+CyberOgre fine-tunes one language model to simulate a group chat. The model predicts both who speaks next and what they say. The CLI lets the operator speak as one participant while the model plays the other participants through a local Ollama server.
+
+The pipeline uses the original Hugging Face model weights for training. The matching Ollama model provides an untuned baseline and the chat template used when registering the fine-tuned model. The defaults pair `Qwen/Qwen2.5-3B-Instruct` with `qwen2.5:3b` and register the result as `friends-bot` with `q4_K_M` quantization. Keep the two base model identifiers aligned when switching model variants.
+
+## Code and data flow
+
+| Component | Responsibility and outputs |
+| --- | --- |
+| [`src/config.py`](../src/config.py) | Central settings for model IDs, paths, dataset construction, training, and inference. Generated paths are relative to `src/`. |
+| [`src/fetch_model.py`](../src/fetch_model.py) | Pulls the Ollama baseline and downloads Hugging Face weights and tokenizer files to `src/models/base/`. Use `--skip-ollama` or `--skip-hf` to skip an existing download. |
+| [`src/chat_parser.py`](../src/chat_parser.py) | Converts a chat export file or directory into a chronological list of `Message` objects. |
+| [`src/build_dataset.py`](../src/build_dataset.py) | Processes one or more exports and writes `src/data/train.jsonl`, `src/data/val.jsonl`, and `src/data/participants.json`. |
+| [`src/prompt_format.py`](../src/prompt_format.py) | Defines the shared transcript format, system prompt, completion format, and reply parsing. |
+| [`src/finetune.py`](../src/finetune.py) | Trains the QLoRA adapter on CUDA, writes checkpoints to `src/outputs/checkpoints/`, and saves the adapter and tokenizer to `src/models/lora_adapter/`. `--resume` continues from the latest checkpoint. |
+| [`src/export_to_ollama.py`](../src/export_to_ollama.py) | Loads the base model in fp16 on CPU, merges the adapter, saves safetensors and tokenizer files in `src/models/merged/`, and creates the Ollama model from `src/Modelfile`. The Modelfile uses the base Ollama template. `--skip-merge` reuses existing merged weights. |
+| [`src/chat.py`](../src/chat.py) | Reads participant metadata and sends generation requests to Ollama's `/api/chat` endpoint. |
+
+## Export and dataset contract
+
+- The tracked parser is a stub. Implement `parse_chat_history(path)` for the export in use before running the dataset builder. Keep export-specific field mappings, sender normalization, and handling of system events, attachments, and multiline messages in the parser.
+- Each `Message` has a sender, text, and an optional timestamp. Return messages oldest first. Make consistent display names match the value of `USER_NAME` where applicable. When two adjacent messages have timestamps and their gap exceeds `SESSION_GAP_HOURS` (six hours by default), the builder starts a new session. Each input export is handled independently.
+- Each JSONL row contains a `context` array of prior `{sender, text}` objects and a `response` object with the same fields. The builder uses up to 20 context messages by default and requires at least one. Excluded senders and targets shorter than the configured minimum are filtered as responses. Their messages can still appear in context.
+- Validation uses the tail of the generated sample list (3% by default, with a minimum of one row). The training rows are shuffled with the configured seed. Using a contiguous holdout reduces overlap across splits compared with randomly splitting neighboring samples. Adjacent samples at the split boundary can still share context.
+- `participants.json` is a sorted array of all parsed sender names. Training and inference both read it to build the system prompt. The CLI adds `USER_NAME` if it is missing.
+- [`export-chats.sh`](../export-chats.sh) is a machine-local Signal export helper. It activates a local virtual environment, uses the Snap Signal Desktop profile and a fixed chat selection, and writes under `$DATA`. It deletes exported stickers and media at the destination. Review those paths before running it.
+
+## Prompt, training, and inference
+
+- The system message lists the participants. The user message contains the recent transcript with one `Name: text` entry per message. The assistant completion is the next `Name: text` entry. Both training and inference build messages through `src/prompt_format.py`. Retrain and re-export the model after changing this contract.
+- QLoRA loads the base model in 4-bit NF4 with double quantization and trains LoRA adapters on attention and feed-forward projections. Training uses bf16 when the GPU supports it and fp16 otherwise. The encoder drops the oldest context entries as needed to fit the configured token budget, then truncates to the limit. Prompt and padding tokens are masked from the loss.
+- The default target is an RTX 2070 with 8 GB VRAM and a host with 16 GB RAM. For GPU memory pressure, reduce `MAX_SEQ_LEN` or `BATCH_SIZE` and adjust `GRAD_ACCUM_STEPS` to preserve the effective batch size as needed. A smaller matched Qwen variant lowers resource use. A larger variant also raises the CPU memory required for merging.
+- The CLI uses the most recent `CONTEXT_MESSAGES` entries for each request and accepts replies prefixed by a known participant. It returns control when the predicted sender is `USER_NAME`, the sender is unknown, the reply text is empty, or the configured turn cap is reached (four bot turns by default). An empty input lets the model continue, `/reset` clears the in-memory history, and `/quit` exits.
+
+## Running and verifying changes
+
+Follow the [README setup](../README.md#setup) for Python 3.11–3.12, CUDA-enabled PyTorch, dependencies, and a running Ollama server. Set `USER_NAME` in `src/config.py` and implement the parser for the export format before starting an end-to-end run. From the repository root, run:
+
+```bash
+python src/fetch_model.py
+python src/build_dataset.py /path/to/export
+python src/finetune.py
+python src/export_to_ollama.py
+python src/chat.py
+```
+
+Use `python src/chat.py --model qwen2.5:3b` to compare the untuned baseline using the same participant metadata. For parser or dataset changes, build from a small synthetic export and inspect participant names, chronological context, and JSONL output. The repository has no configured test suite, coverage threshold, or linter.
+
+## Private and generated files
+
+Keep raw exports, generated datasets and participant metadata, model weights, adapters, and checkpoints local. Fine-tuned weights can retain private chat content. The current ignore rules do not cover the pipeline's generated directories or `src/Modelfile`. Inspect the staged diff before committing, including any logs and examples.
