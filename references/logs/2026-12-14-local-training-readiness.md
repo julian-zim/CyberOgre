@@ -6,3 +6,9 @@
 - Implemented the Signal JSON Lines parser and reused message records across overlapping dataset windows. Added a check for insufficient samples before writing training and validation files.
 - Verified syntax, whitespace, and dataset output from a synthetic export with out-of-order messages, a session gap, multiline text, and skipped events. Also checked malformed and ambiguous inputs.
 - Read the local obfuscated export to verify the parser. Its sender labels vary across messages, so a usable export with consistent labels is needed for real training. Used synthetic text for pipeline verification.
+
+## Training on RTX 2070
+
+- Selected bf16 only when supported natively and set the FP16 dynamic scaler to start at 1024. Changed the defaults to 512 tokens, batch size 1, and 16 accumulation steps.
+- Preserved reply tokens when context exceeds the token budget and moved encoder validation ahead of model loading. Checked normal examples, oversized context, long replies, and an oversized participant roster using the local tokenizer.
+- Ran the training CLI on the RTX 2070 with the existing full 3B model and a generated chat. Verified two training steps, finite evaluation loss, finite updated LoRA weights, and a saved checkpoint containing the FP16 scaler state.

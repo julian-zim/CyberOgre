@@ -72,9 +72,10 @@ SEED = 42
 # --------------------------------------------------------------------------- #
 # Finetuning (QLoRA)
 # --------------------------------------------------------------------------- #
-MAX_SEQ_LEN = 1024            # tokens per sample; oldest context is dropped to fit
-BATCH_SIZE = 2
-GRAD_ACCUM_STEPS = 8          # effective batch = BATCH_SIZE * GRAD_ACCUM_STEPS
+MAX_SEQ_LEN = 512             # tokens per sample; oldest context is dropped to fit
+BATCH_SIZE = 1
+GRAD_ACCUM_STEPS = 16         # effective batch = BATCH_SIZE * GRAD_ACCUM_STEPS
+FP16_INIT_SCALE = 1024        # conservative start for dynamic loss scaling on Turing
 LEARNING_RATE = 2e-4
 NUM_EPOCHS = 2
 WARMUP_STEPS = 20
