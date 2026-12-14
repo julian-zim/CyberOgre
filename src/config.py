@@ -85,8 +85,9 @@ LORA_ALPHA = 32
 LORA_DROPOUT = 0.05
 LORA_TARGET_MODULES = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 LOGGING_STEPS = 10
-EVAL_STEPS = 200
-SAVE_STEPS = 200
+EVAL_STEPS = 200              # evaluate and save at the same steps
+EARLY_STOPPING_PATIENCE = 3  # consecutive evaluations without sufficient improvement
+EARLY_STOPPING_MIN_DELTA = 0.001
 
 # --------------------------------------------------------------------------- #
 # Inference (chat.py)

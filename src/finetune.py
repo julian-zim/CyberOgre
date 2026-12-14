@@ -17,12 +17,26 @@ from transformers import (
     AutoTokenizer,
     BitsAndBytesConfig,
     DataCollatorForSeq2Seq,
+    EarlyStoppingCallback,
     Trainer,
     TrainingArguments,
 )
 
 import config
 from prompt_format import build_completion, build_prompt
+
+
+class ValidationEarlyStopping(EarlyStoppingCallback):
+    def on_train_begin(self, args, state, control, **kwargs):
+        super().on_train_begin(args, state, control, **kwargs)
+        # Checkpoints created before early stopping have no state for this callback.
+        state.stateful_callbacks.setdefault(type(self).__name__, self.state())
+
+    def on_step_end(self, args, state, control, **kwargs):
+        # Older Transformers versions save the last step without evaluating it.
+        if state.global_step == state.max_steps:
+            control.should_evaluate = True
+            control.should_save = True
 
 
 def make_encoder(tokenizer, participants: list[str]):
@@ -125,8 +139,12 @@ def main() -> None:
         eval_strategy="steps",
         eval_steps=config.EVAL_STEPS,
         save_strategy="steps",
-        save_steps=config.SAVE_STEPS,
+        save_steps=config.EVAL_STEPS,
         save_total_limit=2,
+        load_best_model_at_end=True,
+        metric_for_best_model="eval_loss",
+        greater_is_better=False,
+        restore_callback_states_from_checkpoint=True,
         remove_unused_columns=False,
         report_to="none",
         seed=config.SEED,
@@ -138,11 +156,17 @@ def main() -> None:
         train_dataset=dataset["train"],
         eval_dataset=dataset["validation"],
         data_collator=DataCollatorForSeq2Seq(tokenizer, padding=True, label_pad_token_id=-100, pad_to_multiple_of=8),
+        callbacks=[ValidationEarlyStopping(
+            early_stopping_patience=config.EARLY_STOPPING_PATIENCE,
+            early_stopping_threshold=config.EARLY_STOPPING_MIN_DELTA,
+        )],
     )
     if scaler := trainer.accelerator.scaler:
         scaler.load_state_dict({**scaler.state_dict(), "scale": config.FP16_INIT_SCALE})
     trainer.train(resume_from_checkpoint=True if args.resume else None)
 
+    if trainer.state.best_model_checkpoint is not None:
+        print(f"Best validation loss: {trainer.state.best_metric:.4f} ({trainer.state.best_model_checkpoint})")
     model.save_pretrained(config.ADAPTER_DIR)
     tokenizer.save_pretrained(config.ADAPTER_DIR)
     print(f"LoRA adapter saved to {config.ADAPTER_DIR}")

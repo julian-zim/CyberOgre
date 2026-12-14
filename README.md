@@ -37,6 +37,8 @@ python src/export_to_ollama.py   # add --merge-device cuda when system RAM is ti
 python src/chat.py              # add --model qwen2.5:3b for the untuned baseline
 ```
 
+Training evaluates validation loss every 200 optimizer updates and stops after three consecutive evaluations without meaningful improvement. The adapter saved for Ollama comes from the checkpoint with the lowest validation loss.
+
 ## Privacy
 
 Keep chat exports and generated artifacts local. The pipeline uses `CYBEROGRE_HOME` when set, then `$DATA/CyberOgre` when `DATA` is set, then an existing `~/Files/Data/CyberOgre` directory. It falls back to `src/` on machines without any of those locations configured. Git ignores generated artifacts in the repository fallback.
