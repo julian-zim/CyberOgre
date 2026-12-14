@@ -18,3 +18,7 @@
 - Added a CUDA merge option for limited system RAM and saved merged weights in roughly 1 GB shards. The installed Ollama rejects direct Qwen2 Safetensors imports, so the exporter now converts and quantizes with llama.cpp before importing the GGUF.
 - Built llama.cpp v1.1.1 in the external data directory and installed the converter's SentencePiece dependency in the active Python environment.
 - Merged the synthetic adapter on the RTX 2070, converted and quantized the 3B weights to Q4_K_M, and imported them under a temporary Ollama model name. Confirmed a synthetic chat response on the GPU. Removed the test model and temporary training and export directories.
+
+## Virtual environment setup
+
+- Corrected the README and design document to use the existing `~/.venv/cyberogre` environment. Verified the activation command selects that environment's Python 3.14.4 interpreter.

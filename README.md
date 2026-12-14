@@ -4,14 +4,13 @@ CyberOgre fine-tunes a small language model on your group chat and runs the resu
 
 ## Setup
 
-The setup below uses Python 3.12. The local GPU training and export checks also ran in the existing Python 3.14.4 environment.
+Activate the existing CyberOgre virtual environment before running the project. Local GPU training and export were verified with Python 3.14.4 in this environment.
 
 ```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install torch --index-url https://download.pytorch.org/whl/cu128
-python -m pip install -r requirements.txt
+source ~/.venv/cyberogre/bin/activate
 ```
+
+If any dependencies are missing, run `python -m pip install -r requirements.txt` from the repository root with this environment active. Training uses its CUDA-enabled PyTorch build.
 
 Make sure the Ollama server is running (`ollama serve`, or the system service/snap).
 The export step also uses the [llama.cpp converter and quantizer](references/DesignDocument.md#ollama-export).

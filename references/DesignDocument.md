@@ -50,7 +50,7 @@ The dataset builder takes the raw export path as a command-line argument. All Py
 
 ## Running and verifying changes
 
-Follow the [README setup](../README.md#setup) for Python, CUDA-enabled PyTorch, dependencies, and a running Ollama server. Set `USER_NAME` in `src/config.py` to the display name in the export. From the repository root, run:
+On Julian's machine, activate `~/.venv/cyberogre`, which provides Python 3.14.4 and CUDA-enabled PyTorch. Follow the [README setup](../README.md#setup) for dependencies and Ollama. Set `USER_NAME` in `src/config.py` to the display name in the export. From the repository root, run:
 
 ```bash
 python src/fetch_model.py
