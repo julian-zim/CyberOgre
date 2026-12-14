@@ -50,4 +50,5 @@ Keep chat exports and generated artifacts local. The pipeline uses `CYBEROGRE_HO
 ## Project references
 
 - [Design document](references/DesignDocument.md) covers the pipeline, data and prompt contracts, training defaults, and verification.
+- [Training and evaluation workflow](references/TrainingWorkflow.md) covers the real-data preflight, baseline comparisons, bounded pilots, and final evaluation.
 - [Session logs](references/logs/) record changes and checks.

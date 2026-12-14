@@ -42,11 +42,8 @@ def make_encoder(window: PromptWindow):
     def encode(sample: dict) -> dict:
         prompt = window.pack(sample['context'])
         completion = build_completion(sample['response']['sender'], sample['response']['text'])
-        full_text = window.tokenizer.apply_chat_template(prompt.messages + [completion], tokenize=False)
-        if not full_text.startswith(prompt.text):
-            raise ValueError('The chat template must place the generated reply after the prompt.')
         reply_limit = window.max_tokens - len(prompt.token_ids)
-        completion_ids = window.tokenize(full_text[len(prompt.text):])[:reply_limit]
+        completion_ids = window.reply_ids(prompt, completion)[:reply_limit]
         if not completion_ids:
             raise ValueError('The chat template produced no reply tokens to train on.')
         input_ids = prompt.token_ids + completion_ids
@@ -85,7 +82,7 @@ def training_recipe(args: argparse.Namespace, manifest: dict, use_bf16: bool) ->
         },
         'learning_rate': args.learning_rate,
         'warmup_steps': args.warmup_steps,
-        'epochs': config.NUM_EPOCHS,
+        'epochs': args.epochs,
         'max_steps': args.max_steps,
         'train_examples': args.train_examples,
         'validation_examples': args.validation_examples,
@@ -133,7 +130,13 @@ def train(args: argparse.Namespace) -> None:
     prompt = recipe['prompt']
     window = PromptWindow(tokenizer, participants, prompt['max_tokens'], prompt['reply_reserve'], prompt['context_messages'])
     write_json(config.TRAINING_RECEIPT, receipt)
-    raw = load_dataset('json', data_files={'train': str(config.TRAIN_FILE), 'validation': str(config.VAL_FILE)})
+    cache_dir = config.DATA_DIR / 'cache'
+    cache_dir.mkdir(mode=0o700, exist_ok=True)
+    raw = load_dataset(
+        'json',
+        data_files={'train': str(config.TRAIN_FILE), 'validation': str(config.VAL_FILE)},
+        cache_dir=str(cache_dir),
+    )
     for key, limit in (('train', args.train_examples), ('validation', args.validation_examples)):
         raw[key] = raw[key].select(sample_indices(len(raw[key]), limit, config.SEED))
     print(f"Training on {len(raw['train']):,} examples with a fixed validation sample of {len(raw['validation']):,}.")
@@ -170,7 +173,7 @@ def train(args: argparse.Namespace) -> None:
         per_device_eval_batch_size=config.BATCH_SIZE,
         gradient_accumulation_steps=config.GRAD_ACCUM_STEPS,
         learning_rate=args.learning_rate,
-        num_train_epochs=config.NUM_EPOCHS,
+        num_train_epochs=args.epochs,
         max_steps=args.max_steps or -1,
         warmup_steps=args.warmup_steps,
         lr_scheduler_type='cosine',
@@ -198,7 +201,9 @@ def train(args: argparse.Namespace) -> None:
         args=training_args,
         train_dataset=dataset['train'],
         eval_dataset=dataset['validation'],
-        data_collator=DataCollatorForSeq2Seq(tokenizer, padding=True, label_pad_token_id=-100, pad_to_multiple_of=8),
+        data_collator=DataCollatorForSeq2Seq(
+            tokenizer, padding=True, label_pad_token_id=-100, pad_to_multiple_of=math.gcd(8, window.max_tokens),
+        ),
         callbacks=[ValidationEarlyStopping(
             early_stopping_patience=config.EARLY_STOPPING_PATIENCE,
             early_stopping_threshold=config.EARLY_STOPPING_MIN_DELTA,
@@ -225,6 +230,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--resume', action='store_true', help='resume the latest checkpoint of the same run')
     parser.add_argument('--learning-rate', type=positive_float, default=config.LEARNING_RATE)
+    parser.add_argument('--epochs', type=positive_int, default=config.NUM_EPOCHS, help='maximum complete passes over training data')
     parser.add_argument('--max-steps', type=positive_int, help='limit optimizer steps for a pilot')
     parser.add_argument('--train-examples', type=positive_int, help='limit training examples with a fixed seeded sample')
     parser.add_argument('--validation-examples', type=positive_int, default=config.VALIDATION_EXAMPLES)

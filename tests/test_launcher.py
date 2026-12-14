@@ -53,8 +53,8 @@ class LauncherTests(unittest.TestCase):
                 export_for_model(model, {'digest': digest}, {'dataset_id': dataset})
 
     def test_resume_reuses_matching_pilot_settings(self):
-        flags = resume_arguments({'learning_rate': 0.0001, 'max_steps': 300, 'train_examples': None,
+        flags = resume_arguments({'learning_rate': 0.0001, 'max_steps': 300, 'epochs': 3, 'train_examples': None,
                                   'validation_examples': 512, 'eval_steps': 500, 'prompt': {'max_tokens': 512},
                                   'warmup_steps': 0})
-        self.assertEqual(flags, ['--learning-rate', '0.0001', '--max-steps', '300', '--validation-examples', '512',
+        self.assertEqual(flags, ['--learning-rate', '0.0001', '--max-steps', '300', '--epochs', '3', '--validation-examples', '512',
                                  '--eval-steps', '500', '--max-seq-len', '512', '--warmup-steps', '0'])

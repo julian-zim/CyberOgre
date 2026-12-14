@@ -13,6 +13,7 @@ from ollama_local import OllamaClient, model_key
 from prompt_format import build_prompt, parse_reply
 from prompt_window import PROMPT_VERSION, PromptWindow
 from run_artifacts import export_for_model, read_json
+from speaker_control import choose_speaker, generation_options, reply_for_speaker
 
 
 def prompt_settings(manifest: dict) -> dict:
@@ -46,16 +47,22 @@ def generate(model: str, history: list[dict], participants: list[str], *,
     else:
         packed = window.pack(history)
         messages = packed.messages
-        options['num_ctx'] = max(config.NUM_CTX, window.max_tokens)
-        options['num_predict'] = window.max_tokens - len(packed.token_ids)
+        options = generation_options(window, packed, config.TEMPERATURE)
     client = client if client is not None else OllamaClient()
     return client.generate(model, messages, options)
 
 
 def friends_turn(model: str, history: list[dict], participants: list[str], user_name: str = config.USER_NAME,
-                 *, client: OllamaClient | None = None, window: PromptWindow | None = None) -> None:
+                 *, client: OllamaClient | None = None, window: PromptWindow | None = None,
+                 constrain_speaker: bool = False) -> None:
     for _ in range(config.MAX_BOT_TURNS):
-        sender, text = parse_reply(generate(model, history, participants, client=client, window=window), participants)
+        if constrain_speaker and window is not None and client is not None:
+            sender = choose_speaker(client, model, window, history)
+            if sender is None or sender == user_name:
+                return
+            text = reply_for_speaker(client, model, window, history, sender, config.TEMPERATURE)
+        else:
+            sender, text = parse_reply(generate(model, history, participants, client=client, window=window), participants)
         if sender is None or sender == user_name or not text:
             return
         print(f'{sender}: {text}')
@@ -66,6 +73,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--model', default=config.OLLAMA_FINETUNED_MODEL)
     parser.add_argument('--user-name', help='participant to play in the chat')
+    parser.add_argument('--constrain-speaker', action='store_true', help='choose a roster member before generating the reply')
     args = parser.parse_args()
 
     try:
@@ -84,6 +92,8 @@ def main() -> None:
             window = chat_window(manifest, participants, settings=settings)
         elif user_name not in participants:
             participants.append(user_name)
+        if args.constrain_speaker and window is None:
+            raise ValueError('--constrain-speaker requires a prepared dataset and its token budget.')
         print(f"Chatting with {', '.join(p for p in participants if p != user_name)} as {user_name}. /quit to exit.\n")
         history: list[dict] = []
         while True:
@@ -100,7 +110,8 @@ def main() -> None:
                 continue
             if line:
                 history.append({'sender': user_name, 'text': line})
-            friends_turn(args.model, history, participants, user_name, client=client, window=window)
+            friends_turn(args.model, history, participants, user_name, client=client,
+                         window=window, constrain_speaker=args.constrain_speaker)
     except (OSError, ValueError) as error:
         parser.error(str(error))
 

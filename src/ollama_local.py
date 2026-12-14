@@ -68,7 +68,10 @@ class OllamaClient:
         self.checked[key] = installed
         return installed
 
-    def generate(self, model: str, messages: list[dict], options: dict) -> str:
+    def generate(self, model: str, messages: list[dict], options: dict, response_format: dict | None = None) -> str:
         self.require_local_model(model)
-        result = self.request('/api/chat', {'model': model, 'messages': messages, 'stream': False, 'options': options}, timeout=300)
+        payload = {'model': model, 'messages': messages, 'stream': False, 'options': options}
+        if response_format is not None:
+            payload['format'] = response_format
+        result = self.request('/api/chat', payload, timeout=300)
         return result['message']['content']

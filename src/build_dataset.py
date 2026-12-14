@@ -160,7 +160,10 @@ def build_dataset(paths: list[Path], aliases: dict[str, str], user_name: str | N
         receipt = temporary / config.DATASET_MANIFEST.name
         receipt.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
         for path in paths_by_split.values():
-            (temporary / path.name).replace(path)
+            artifact = temporary / path.name
+            artifact.chmod(0o600)
+            artifact.replace(path)
+        receipt.chmod(0o600)
         receipt.replace(config.DATASET_MANIFEST)
     return manifest
 

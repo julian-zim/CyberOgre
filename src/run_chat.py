@@ -66,6 +66,7 @@ def prepare_dataset(args: argparse.Namespace, model_ready: bool) -> dict | None:
 def resume_arguments(recipe: dict) -> list[str]:
     settings = {
         'learning-rate': recipe['learning_rate'], 'max-steps': recipe['max_steps'],
+        'epochs': recipe['epochs'],
         'train-examples': recipe['train_examples'], 'validation-examples': recipe['validation_examples'],
         'eval-steps': recipe['eval_steps'], 'max-seq-len': recipe['prompt']['max_tokens'],
         'warmup-steps': recipe['warmup_steps'],
@@ -104,6 +105,7 @@ def main() -> None:
     parser.add_argument('--aliases', type=Path, help='local JSON file of canonical participant names')
     parser.add_argument('--merge-device', choices=('cpu', 'cuda'), default='cuda', help='device used when exporting')
     parser.add_argument('--user-name', help='participant to play in the chat')
+    parser.add_argument('--constrain-speaker', action='store_true', help='choose the next speaker before generating the reply')
     args = parser.parse_args()
 
     try:
@@ -133,7 +135,10 @@ def main() -> None:
             prepare_model(models, manifest, args.merge_device)
         elif manifest:
             export_for_model(model, client.require_local_model(model), manifest)
-        run_stage('chat.py', '--user-name', user)
+        chat_args = ['--user-name', user]
+        if args.constrain_speaker:
+            chat_args.append('--constrain-speaker')
+        run_stage('chat.py', *chat_args)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     except subprocess.CalledProcessError as error:

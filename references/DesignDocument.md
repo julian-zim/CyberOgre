@@ -19,6 +19,7 @@ The pipeline uses the original Hugging Face model weights for training. The matc
 | [`src/export_to_ollama.py`](../src/export_to_ollama.py) | Merges the adapter in fp16 on CPU or CUDA into `models/merged/`, converts and quantizes it with llama.cpp into `models/merged.gguf`, and registers it in Ollama using the baseline chat template. |
 | [`src/chat.py`](../src/chat.py) | Reads participant metadata and sends generation requests to Ollama's `/api/chat` endpoint. |
 | [`src/run_chat.py`](../src/run_chat.py) | Opens the registered Ollama model using its saved participants, or runs the missing preparation stages first. |
+| [`src/evaluate.py`](../src/evaluate.py) | Scores speaker baselines and local Ollama models, audits context truncation, and can prepare a blinded reply review. |
 
 ## Local data directory
 
@@ -64,19 +65,19 @@ Ollama manages the imported model in its own local store. `ollama list` shows it
 - Each `Message` has a sender, text, and an optional timestamp. The builder combines exports from the same group in timestamp order. It removes overlapping copies with the same timestamp, canonical sender, and text while retaining repeated messages sent at different times. It accepts a local JSON name-to-name mapping via `--aliases` and an explicit chat operator via `--user-name`. When the gap between adjacent timestamps exceeds `SESSION_GAP_HOURS` (six hours), it starts a new session.
 - Each JSONL row contains a `context` array of prior `{sender, text}` objects and a `response` object with the same fields. The builder uses up to 20 context messages by default and requires at least one. Excluded senders and targets shorter than the configured minimum are filtered as responses. Their messages can still appear in context.
 - The builder assigns complete sessions to chronological train, validation, and test partitions before creating overlapping windows. It uses approximately 90%, 5%, and 5% of the examples, with cutoffs at session boundaries, and shuffles only the training rows. An export must contain at least three sessions with eligible replies.
-- `participants.json` is the sorted roster from the training sessions. `manifest.json` records the source fingerprints, preparation settings, artifact hashes, operator, and per-sender coverage in each split. A future speaker absent from training stays visible in the evaluation labels without entering the model's training roster.
+- `participants.json` is the sorted roster from the training sessions. `manifest.json` records the source fingerprints, preparation settings, artifact hashes, operator, and per-sender coverage in each split. A future speaker absent from training stays visible in the evaluation labels without entering the model's training roster. Prepared files are owner-only, and the trainer keeps derived caches inside `data/cache/`.
 - The Signal export helper activates a local virtual environment, uses the Snap Signal Desktop profile and a fixed chat selection, and deletes exported stickers and media at the destination. Review the paths in the [local data directory](#local-data-directory) before running it.
 
 ## Prompt, training, and inference
 
 - The system message lists the participants. The user message contains the recent transcript with one `Name: text` entry per message. The assistant completion is the next `Name: text` entry. Both training and inference build messages through `src/prompt_format.py`. Retrain and re-export the model after changing this contract.
 - QLoRA loads the base model in 4-bit NF4 with double quantization and trains LoRA adapters on attention and feed-forward projections. Training selects bf16 only when the GPU supports it natively. FP16 begins dynamic loss scaling at 1024. Resuming restores the checkpoint's scaler state.
-- The trainer evaluates a fixed, seeded sample of up to 512 validation examples every `EVAL_STEPS` optimizer updates (500 by default) and at the final step. It stops early after three consecutive evaluations without a loss decrease greater than 0.001 and saves the adapter from the checkpoint with the lowest loss. It retains the best and latest checkpoints.
+- The trainer evaluates a fixed, seeded sample of up to 512 validation examples every `EVAL_STEPS` optimizer updates (500 by default) and at the final step. It stops early after three consecutive evaluations without a loss decrease greater than 0.001 and saves the adapter from the checkpoint with the lowest loss. It retains the best and latest checkpoints. Use `--epochs` to change the two-epoch ceiling for a named training run.
 - Training and chat use the same token-aware recent-history selection for prepared datasets. They reserve 96 tokens for the reply by default and remove older messages to fit the prompt budget. Training can use spare prompt space for a longer reply. Prompt and padding tokens are masked from the loss.
 - A training receipt records the dataset ID, base weights and tokenizer hashes, prompt settings, seed, hyperparameters, package versions, and the final adapter hash. Resume requires the original training recipe and restores the early-stopping counter. Use a new run name for a different dataset or recipe. Existing demo adapters without receipts can still be opened with the direct chat CLI.
 - An export receipt ties the registered Ollama digest and prompt settings back to the dataset and adapter. The launcher checks an explicitly supplied export against the saved fingerprint before using existing artifacts. Export validates the base model and adapter and leaves unrelated Ollama tags intact. Chat uses the token budget recorded for the model it opens.
 - The default target is an RTX 2070 with 8 GB VRAM and a host with 16 GB RAM. The defaults use 512 tokens, batch size 1, and 16 gradient accumulation steps. A smaller matched Qwen variant lowers resource use. A larger variant also raises the CPU memory required for merging.
-- The CLI uses the most recent `CONTEXT_MESSAGES` entries for each request and accepts replies prefixed by a known participant. It returns control when the predicted sender is `USER_NAME`, the sender is unknown, the reply text is empty, or the configured turn cap is reached (four bot turns by default). An empty input lets the model continue, `/reset` clears the in-memory history, and `/quit` exits.
+- The CLI accepts replies prefixed by a known participant. It returns control when the predicted sender is `USER_NAME`, the sender is unknown, the reply text is empty, or the configured turn cap is reached (four bot turns by default). Optional `--constrain-speaker` selects from the training roster before generating a body. An empty input lets the model continue, `/reset` clears the in-memory history, and `/quit` exits.
 
 ## Running and verifying changes
 
@@ -92,7 +93,7 @@ python src/export_to_ollama.py
 python src/chat.py
 ```
 
-Use `python src/chat.py --model qwen2.5:3b` to compare the untuned baseline using the same participant metadata. For parser or dataset changes, build from a small synthetic export and inspect participant names, chronological context, and JSONL output. The repository has no configured test suite, coverage threshold, or linter.
+Use the [training and evaluation workflow](TrainingWorkflow.md) to compare pilots before choosing settings for a full run. Run `PYTHONPATH=src python -m unittest discover -s tests -v` for the synthetic regression tests. For parser or dataset changes, also build from a small synthetic export and inspect participant names, chronological context, and JSONL output.
 
 ## Ollama export
 

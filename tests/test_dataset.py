@@ -55,6 +55,8 @@ class DatasetTests(unittest.TestCase):
         self.assertLess(max(days[1]), min(days[2]))
         self.assertEqual(load_manifest('train', 'validation', 'test', 'participants')['dataset_id'], manifest['dataset_id'])
         self.assertEqual(build_dataset([later, earlier], {'Alice Alt': 'Alice'}, 'Me')['dataset_id'], manifest['dataset_id'])
+        for path in (config.TRAIN_FILE, config.VAL_FILE, config.TEST_FILE, config.PARTICIPANTS_FILE, config.DATASET_MANIFEST):
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_repeated_text_distinct_timestamps_and_reject_changed_file(self):
         rows = [self.row(day, minute, 'Me', 'ok') for day in range(1, 4) for minute in range(3)]
