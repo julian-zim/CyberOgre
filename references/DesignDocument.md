@@ -22,16 +22,38 @@ The pipeline uses the original Hugging Face model weights for training. The matc
 
 ## Local data directory
 
-On Julian's machine, the external CyberOgre data directory is `/home/julian-zim/Files/Data/CyberOgre`. The pipeline can locate it when Python starts without `$DATA`. The table shows paths relative to that directory.
+On Julian's machine, the external data directory is `/home/julian-zim/Files/Data/CyberOgre`, also written as `$DATA/CyberOgre` when `DATA` is set. Each run resolves its output paths relative to its working directory. The Python scripts check `CYBEROGRE_HOME` first, then `$DATA/CyberOgre`, then an existing `~/Files/Data/CyberOgre`. The final fallback is the checkout's `src/`. Set `CYBEROGRE_HOME` to a specific run directory to use its artifacts, or to a checkout's `src/` to use that checkout's local artifacts.
 
-| Path | Observed contents or configured purpose |
+### Shared files and default run
+
+| Path relative to `$DATA/CyberOgre` | Purpose |
 | --- | --- |
-| `Chat/` | Contains a JSON Lines file labeled obfuscated. It is suitable for format checks. Training requires consistent sender names and message text. |
-| `Chat/SignalExport/` | The destination configured in [`export-chats.sh`](../export-chats.sh). This directory was absent when the layout was checked. |
-| `models/base/` | Contains two safetensors files, model configuration, tokenizer files, and a `.cache/` directory. |
-| `tools/llama.cpp/` | Contains the converter and the compiled quantizer used for Ollama export. |
+| `Chat/data_obfuscated.json` | Full obfuscated Signal export in JSON Lines format. The dataset builder accepts this file or its enclosing directory as input. |
+| `Chat/SignalExport/` | Destination configured in [`export-chats.sh`](../export-chats.sh). |
+| `models/base/` | Shared, original Qwen2.5 3B Instruct weights from Hugging Face. It contains two Safetensors shards, the model config, and the tokenizer. Training and export both read from it. |
+| `tools/llama.cpp/` | Shared converter and compiled quantizer used to produce the GGUF that Ollama imports. |
+| `obfuscated-100/` | Working directory for the separate 100-line demo, described below. |
 
-The dataset builder takes the raw export path as a command-line argument. All Python stages use the same working directory. They check `CYBEROGRE_HOME` first, then `$DATA/CyberOgre` if `DATA` is set, then an existing `~/Files/Data/CyberOgre` directory. If none applies, they use `src/`. To reuse artifacts from an earlier checkout-local run, point `CYBEROGRE_HOME` at that checkout's `src/`.
+A run that uses the default working directory writes its datasets to `data/`, its checkpoints to `outputs/checkpoints/`, and its final adapter to `models/lora_adapter/adapter_model.safetensors`. Export writes the merged FP16 weights to `models/merged/` and the quantized model to `models/merged.gguf`. The default Ollama model name for that run is `friends-bot`.
+
+### The 100-line demo
+
+The demo ran with `CYBEROGRE_HOME=$DATA/CyberOgre/obfuscated-100`. The adapter is **`obfuscated-100/models/lora_adapter/adapter_model.safetensors`**, about 114 MiB. The directory named `obfuscated-100` holds the entire run.
+
+| Path within `obfuscated-100/` | Purpose |
+| --- | --- |
+| `data.json` | The 100 original obfuscated records copied from the full export. |
+| `data/` | Generated `train.jsonl`, `val.jsonl`, and `participants.json`. The chat CLI reads the participant list for this run. |
+| `models/base` and `tools` | Symbolic links to the shared base weights and tools. These let the demo reuse the shared files. |
+| `models/lora_adapter/` | Learned LoRA weights, adapter config, and tokenizer files. Export combines these learned changes with the base weights. |
+| `outputs/checkpoints/checkpoint-12/` | Training snapshot with an adapter copy, optimizer and scheduler state, and trainer metadata. This is the input used by `finetune.py --resume`. |
+| `models/merged/` | FP16 Qwen weights after merging the demo adapter. These intermediate Safetensors feed the GGUF converter. |
+| `models/merged.gguf` | Quantized, standalone model file (about 1.8 GiB) imported into Ollama as `cyberogre-obfuscated-100`. |
+| `Modelfile` | Ollama import recipe pointing to the GGUF, with the chat template and generation defaults. |
+| `chat-user.txt` | The default obfuscated participant selected for this demo. |
+| `hf-cache/` and `*.log` | Hugging Face dataset cache and logs for building, training, and export. |
+
+Ollama manages the imported model in its own local store. `ollama list` shows it as `cyberogre-obfuscated-100:latest`. The separate `qwen2.5:3b` entry is the untuned Ollama baseline.
 
 ## Export and dataset contract
 
@@ -70,7 +92,7 @@ Use `python src/chat.py --model qwen2.5:3b` to compare the untuned baseline usin
 
 ## Ollama export
 
-The installed Ollama 0.40 release does not accept direct Safetensors imports for Qwen2. The exporter uses llama.cpp to convert the merged model to GGUF, applies `Q4_K_M` quantization before import, and keeps the quantized GGUF alongside the merged model. The intermediate full-precision GGUF is temporary.
+The installed Ollama 0.40 release does not accept direct Safetensors imports for Qwen2. The exporter uses llama.cpp to convert the merged model to GGUF, applies `Q4_K_M` quantization before import, and keeps the quantized GGUF alongside the merged model. The intermediate FP16 GGUF is temporary.
 
 The exporter looks for [llama.cpp](https://github.com/ggml-org/llama.cpp) in `tools/llama.cpp` under the working directory. To install it in a different location, use a C and C++ toolchain and CMake to build the quantizer, then supply the path to the exporter:
 
