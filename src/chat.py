@@ -9,10 +9,10 @@ import json
 
 import config
 from dataset_artifacts import load_manifest
-from ollama_local import OllamaClient
+from ollama_local import OllamaClient, model_key
 from prompt_format import build_prompt, parse_reply
 from prompt_window import PROMPT_VERSION, PromptWindow
-from run_artifacts import read_json
+from run_artifacts import export_for_model, read_json
 
 
 def prompt_settings(manifest: dict) -> dict:
@@ -32,6 +32,8 @@ def chat_window(manifest: dict, participants: list[str], settings: dict | None =
     from transformers import AutoTokenizer
 
     prompt = prompt_settings(manifest) if settings is None else settings
+    if prompt['version'] != PROMPT_VERSION:
+        raise ValueError('This model uses a different training prompt version.')
     tokenizer = AutoTokenizer.from_pretrained(config.BASE_MODEL_DIR, local_files_only=True)
     return PromptWindow(tokenizer, participants, prompt['max_tokens'], prompt['reply_reserve'], prompt['context_messages'])
 
@@ -70,14 +72,18 @@ def main() -> None:
         manifest = load_manifest('participants') if config.DATASET_MANIFEST.is_file() else None
         participants = json.loads(config.PARTICIPANTS_FILE.read_text(encoding='utf-8'))
         user_name = args.user_name or (manifest and manifest.get('user_name')) or config.USER_NAME
+        client = OllamaClient()
         window = None
         if manifest is not None:
             if user_name not in participants:
                 raise ValueError('Choose a known participant with --user-name or set the operator when building the dataset.')
-            window = chat_window(manifest, participants)
+            installed = client.require_local_model(args.model)
+            settings = None
+            if model_key(args.model) != model_key(config.OLLAMA_BASE_MODEL):
+                settings = export_for_model(args.model, installed, manifest)['prompt']
+            window = chat_window(manifest, participants, settings=settings)
         elif user_name not in participants:
             participants.append(user_name)
-        client = OllamaClient()
         print(f"Chatting with {', '.join(p for p in participants if p != user_name)} as {user_name}. /quit to exit.\n")
         history: list[dict] = []
         while True:

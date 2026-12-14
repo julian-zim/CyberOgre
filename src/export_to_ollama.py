@@ -13,7 +13,9 @@ import tempfile
 from pathlib import Path
 
 import config
-from ollama_local import ollama_environment
+from dataset_artifacts import artifact_lock, file_digest, load_manifest
+from ollama_local import OllamaClient, model_key, ollama_environment
+from run_artifacts import EXPORT_VERSION, model_fingerprint, read_json, require_training, write_json
 
 
 def merge(device: str) -> None:
@@ -26,11 +28,11 @@ def merge(device: str) -> None:
 
     print(f"==> Merging LoRA adapter into base model ({device})")
     base = AutoModelForCausalLM.from_pretrained(
-        config.BASE_MODEL_DIR, dtype=torch.float16, device_map={"": device},
+        config.BASE_MODEL_DIR, dtype=torch.float16, device_map={"": device}, local_files_only=True,
     )
-    model = PeftModel.from_pretrained(base, config.ADAPTER_DIR).merge_and_unload()
+    model = PeftModel.from_pretrained(base, config.ADAPTER_DIR, local_files_only=True).merge_and_unload()
     model.save_pretrained(config.MERGED_MODEL_DIR, safe_serialization=True, max_shard_size="1GB")
-    AutoTokenizer.from_pretrained(config.BASE_MODEL_DIR).save_pretrained(config.MERGED_MODEL_DIR)
+    AutoTokenizer.from_pretrained(config.BASE_MODEL_DIR, local_files_only=True).save_pretrained(config.MERGED_MODEL_DIR)
     print(f"Merged model saved to {config.MERGED_MODEL_DIR}")
 
 
@@ -88,6 +90,56 @@ def llama_cpp_tools(directory: Path) -> tuple[Path, Path]:
     return converter, quantizer
 
 
+def export_model(args: argparse.Namespace) -> None:
+    converter, quantizer = llama_cpp_tools(args.llama_cpp_dir)
+    client = OllamaClient()
+    installed = client.models().get(model_key(args.model))
+    tracked = config.DATASET_MANIFEST.is_file() or config.TRAINING_RECEIPT.is_file() or bool(config.RUN_NAME)
+    receipt = {}
+    existing = read_json(config.EXPORT_RECEIPT) if config.EXPORT_RECEIPT.is_file() else {}
+    if tracked:
+        manifest = load_manifest("participants")
+        training = require_training(manifest)
+        recipe = training["recipe"]
+        receipt = {
+            "version": EXPORT_VERSION, "dataset_id": manifest["dataset_id"], "base_model": recipe["base_model"],
+            "base_sha256": recipe["base_sha256"], "adapter_sha256": training["adapter_sha256"],
+            "adapter_config_sha256": training["adapter_config_sha256"], "prompt": recipe["prompt"],
+            "quantization": config.OLLAMA_QUANTIZATION,
+        }
+        same_export = all(existing.get(key) == value for key, value in receipt.items())
+        if (installed and same_export and existing.get("status") == "complete"
+                and model_key(existing["model"]) == model_key(args.model)
+                and existing["ollama_digest"] == installed["digest"]):
+            print(f"{args.model} is already registered for this adapter.")
+            return
+        if recipe["base_model"] != config.HF_BASE_MODEL or recipe["base_sha256"] != model_fingerprint(config.BASE_MODEL_DIR):
+            raise ValueError("The installed base model differs from the one used for training.")
+        if args.skip_merge and (not same_export or existing.get("merged_sha256") != model_fingerprint(config.MERGED_MODEL_DIR)):
+            raise ValueError("The merged weights have no matching receipt. Export without --skip-merge.")
+    if installed:
+        raise ValueError(f"Ollama already has a model named {args.model}. Choose a new --model name.")
+    if args.skip_merge and not (config.MERGED_MODEL_DIR / "config.json").is_file():
+        raise ValueError(f"No merged model found in {config.MERGED_MODEL_DIR}. Run without --skip-merge first.")
+
+    client.require_local_model(config.OLLAMA_BASE_MODEL)
+    template = base_template()
+    if not args.skip_merge:
+        merge(args.merge_device)
+    if tracked:
+        receipt.update(status="merged", merged_sha256=model_fingerprint(config.MERGED_MODEL_DIR))
+        write_json(config.EXPORT_RECEIPT, receipt)
+    gguf = convert_to_gguf(converter, quantizer)
+    write_modelfile(template, gguf)
+    if model_key(args.model) in client.models():
+        raise ValueError(f"Ollama registered {args.model} during this export. Choose a new --model name.")
+    create_ollama_model(args.model)
+    if tracked:
+        registered = client.require_local_model(args.model)
+        receipt.update(status="complete", model=registered["name"], ollama_digest=registered["digest"])
+        write_json(config.EXPORT_RECEIPT, receipt)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--skip-merge", action="store_true", help="reuse an existing merged model")
@@ -103,18 +155,10 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        converter, quantizer = llama_cpp_tools(args.llama_cpp_dir)
-    except FileNotFoundError as error:
-        parser.error(f"{error} Use --llama-cpp-dir to specify another location.")
-    if args.skip_merge and not (config.MERGED_MODEL_DIR / "config.json").is_file():
-        parser.error(f"No merged model found in {config.MERGED_MODEL_DIR}. Run without --skip-merge first.")
-
-    template = base_template()
-    if not args.skip_merge:
-        merge(args.merge_device)
-    gguf = convert_to_gguf(converter, quantizer)
-    write_modelfile(template, gguf)
-    create_ollama_model(args.model)
+        with artifact_lock(config.DATA_DIR / ".lock", shared=True), artifact_lock(config.RUN_OUTPUT_DIR / ".lock"):
+            export_model(args)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

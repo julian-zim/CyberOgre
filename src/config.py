@@ -58,7 +58,7 @@ TEST_FILE = DATA_DIR / "test.jsonl"
 PARTICIPANTS_FILE = DATA_DIR / "participants.json"
 DATASET_MANIFEST = DATA_DIR / "manifest.json"
 
-MODELFILE = (RUN_MODELS_DIR if RUN_NAME else WORK_DIR) / "Modelfile"
+MODELFILE = RUN_MODELS_DIR / "Modelfile"
 
 # --------------------------------------------------------------------------- #
 # Dataset construction

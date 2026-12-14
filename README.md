@@ -27,6 +27,8 @@ If `friends-bot` is registered, the launcher opens chat using its saved particip
 
 Pass a Signal JSON Lines file or directory as the first argument to use it when the dataset is missing. The launcher uses `USER_NAME` when it appears in the participant list and selects the first saved participant otherwise. Use `--user-name "Display Name"` to choose another participant. The launcher uses CUDA for the merge by default. Pass `--merge-device cpu` to merge in system RAM.
 
+When opening a prepared model, the launcher checks its dataset and Ollama receipts. Supplying a different export to a workspace that already contains training artifacts produces an error before training. Use a separate `CYBEROGRE_HOME` for a different dataset and a separate `CYBEROGRE_RUN` for another experiment on the same dataset.
+
 ### Manual workflow
 
 ```bash

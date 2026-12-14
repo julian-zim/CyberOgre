@@ -23,7 +23,7 @@ import config
 from dataset_artifacts import artifact_lock, file_digest, load_manifest, sample_indices
 from prompt_format import build_completion
 from prompt_window import PROMPT_VERSION, PromptWindow
-from run_artifacts import TRAINING_VERSION, base_fingerprint, read_json, write_json
+from run_artifacts import TRAINING_VERSION, model_fingerprint, read_json, write_json
 
 
 class ValidationEarlyStopping(EarlyStoppingCallback):
@@ -76,7 +76,7 @@ def training_recipe(args: argparse.Namespace, manifest: dict, use_bf16: bool) ->
     return {
         'dataset_id': manifest['dataset_id'],
         'base_model': config.HF_BASE_MODEL,
-        'base_sha256': base_fingerprint(),
+        'base_sha256': model_fingerprint(config.BASE_MODEL_DIR),
         'prompt': {
             'version': PROMPT_VERSION,
             'max_tokens': args.max_seq_len,

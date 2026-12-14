@@ -5,6 +5,7 @@ from pathlib import Path
 
 import config
 from dataset_artifacts import file_digest, object_digest
+from ollama_local import model_key
 
 TRAINING_VERSION = 1
 EXPORT_VERSION = 1
@@ -30,12 +31,12 @@ def read_json(path: Path) -> dict:
     return value
 
 
-def base_fingerprint() -> str:
+def model_fingerprint(directory: Path) -> str:
     """Hash the actual model and tokenizer files, independently of symlink location."""
     suffixes = {'.json', '.safetensors', '.txt', '.model', '.tiktoken', '.jinja'}
-    files = sorted(path for path in config.BASE_MODEL_DIR.iterdir() if path.is_file() and path.suffix in suffixes)
+    files = sorted(path for path in directory.iterdir() if path.is_file() and path.suffix in suffixes)
     if not any(path.suffix == '.safetensors' for path in files):
-        raise ValueError('Hugging Face base weights are missing. Run fetch_model.py first.')
+        raise ValueError(f'No Safetensors weights found in {directory}.')
     return object_digest({path.name: file_digest(path) for path in files})
 
 
@@ -49,3 +50,20 @@ def require_training(manifest: dict) -> dict:
             or training.get('adapter_config_sha256') != file_digest(config.ADAPTER_DIR / 'adapter_config.json')):
         raise ValueError('The adapter differs from its training receipt.')
     return training
+
+
+def export_for_model(model: str, installed: dict, manifest: dict) -> dict:
+    """Find a receipt in this workspace for the model that Ollama will serve."""
+    outputs = config.WORK_DIR / "outputs"
+    receipts = [outputs / "export.json", *sorted((outputs / "runs").glob("*/export.json"))]
+    for path in receipts:
+        if not path.is_file():
+            continue
+        export = read_json(path)
+        if (export.get("version") == EXPORT_VERSION and export.get("status") == "complete"
+                and model_key(export.get("model", "")) == model_key(model)
+                and export.get("ollama_digest") and export["ollama_digest"] == installed.get("digest")
+                and export.get("dataset_id") == manifest["dataset_id"]):
+            return export
+    raise ValueError(f"Ollama model {model} has no matching export receipt for this dataset. "
+                     "Use its original workspace or export under a new model name.")
