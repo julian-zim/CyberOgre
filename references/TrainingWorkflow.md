@@ -27,6 +27,14 @@ The context audits compare how often the same validation examples lose history o
 
 ## Compare short pilots
 
+For a single capped run with the default training schedule, open the launcher with a fresh run name.
+
+```bash
+CYBEROGRE_RUN=first-real python src/run_chat.py --train-examples 5000
+```
+
+The cap selects a fixed sample from the prepared training split. The same examples are reused each epoch. Use `--max-steps` in the manual training command below when you also want to cap the number of optimizer updates.
+
 Hold the data, seed, batch settings, and optimizer steps fixed and change one setting at a time. These example runs compare learning rates.
 
 ```bash

@@ -74,8 +74,15 @@ def resume_arguments(recipe: dict) -> list[str]:
     return [word for key, value in settings.items() if value is not None for word in (f'--{key}', str(value))]
 
 
-def prepare_model(models: dict[str, dict], manifest: dict, merge_device: str) -> None:
+def verify_training_cap(receipt: dict, train_examples: int | None) -> None:
+    if train_examples is not None and train_examples != receipt['recipe'].get('train_examples'):
+        raise ValueError('The supplied training example cap differs from the saved recipe. Select a new CYBEROGRE_RUN.')
+
+
+def prepare_model(models: dict[str, dict], manifest: dict, merge_device: str, *, train_examples: int | None = None) -> None:
     receipt = read_json(config.TRAINING_RECEIPT) if config.TRAINING_RECEIPT.is_file() else {}
+    if receipt:
+        verify_training_cap(receipt, train_examples)
     complete = receipt.get('status') == 'complete'
     if complete:
         require_training(manifest)
@@ -94,6 +101,8 @@ def prepare_model(models: dict[str, dict], manifest: dict, merge_device: str) ->
         flags = resume_arguments(receipt['recipe']) if receipt else []
         if receipt and any(path.is_dir() for path in config.CHECKPOINT_DIR.glob('checkpoint-*')):
             flags.append('--resume')
+        elif not receipt and train_examples is not None:
+            flags.extend(['--train-examples', str(train_examples)])
         print('Training the model. This can take hours with a full chat export.', flush=True)
         run_stage('finetune.py', *flags)
     run_stage('export_to_ollama.py', '--merge-device', merge_device)
@@ -105,8 +114,11 @@ def main() -> None:
     parser.add_argument('--aliases', type=Path, help='local JSON file of canonical participant names')
     parser.add_argument('--merge-device', choices=('cpu', 'cuda'), default='cuda', help='device used when exporting')
     parser.add_argument('--user-name', help='participant to play in the chat')
+    parser.add_argument('--train-examples', type=int, help='cap the number of examples in the training sample')
     parser.add_argument('--constrain-speaker', action='store_true', help='choose the next speaker before generating the reply')
     args = parser.parse_args()
+    if args.train_examples is not None and args.train_examples < 1:
+        parser.error('--train-examples must be a positive integer.')
 
     try:
         client = OllamaClient()
@@ -132,9 +144,21 @@ def main() -> None:
             raise ValueError('--user-name must match a name in participants.json.')
 
         if installed is None:
-            prepare_model(models, manifest, args.merge_device)
-        elif manifest:
-            export_for_model(model, client.require_local_model(model), manifest)
+            prepare_model(models, manifest, args.merge_device, train_examples=args.train_examples)
+        else:
+            export = export_for_model(model, client.require_local_model(model), manifest) if manifest else {}
+            if args.train_examples is not None:
+                receipt = read_json(config.TRAINING_RECEIPT) if config.TRAINING_RECEIPT.is_file() else {}
+                recorded = {
+                    'dataset_id': receipt.get('recipe', {}).get('dataset_id'),
+                    'adapter_sha256': receipt.get('adapter_sha256'),
+                    'adapter_config_sha256': receipt.get('adapter_config_sha256'),
+                }
+                matches_export = all(value and export.get(key) == value for key, value in recorded.items())
+                if receipt.get('status') != 'complete' or not matches_export:
+                    raise ValueError('This registered model has no matching training receipt. '
+                                     'Select a new CYBEROGRE_RUN to train with a cap.')
+                verify_training_cap(receipt, args.train_examples)
         chat_args = ['--user-name', user]
         if args.constrain_speaker:
             chat_args.append('--constrain-speaker')

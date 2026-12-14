@@ -1,13 +1,15 @@
 import tempfile
 import unittest
 from argparse import Namespace
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import config
 from dataset_artifacts import file_digest, object_digest
 from run_artifacts import EXPORT_VERSION, export_for_model, write_json
-from run_chat import prepare_dataset, resume_arguments, verify_dataset_selection
+from run_chat import main, prepare_dataset, prepare_model, resume_arguments, verify_dataset_selection
 
 
 class LauncherTests(unittest.TestCase):
@@ -15,8 +17,12 @@ class LauncherTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.patch = patch.multiple(config, WORK_DIR=self.root, DATASET_MANIFEST=self.root / 'data/manifest.json',
-                                    TRAIN_FILE=self.root / 'data/train.jsonl', ADAPTER_DIR=self.root / 'models/adapter')
+        self.patch = patch.multiple(
+            config, WORK_DIR=self.root, DATASET_MANIFEST=self.root / 'data/manifest.json',
+            TRAIN_FILE=self.root / 'data/train.jsonl', ADAPTER_DIR=self.root / 'models/adapter',
+            PARTICIPANTS_FILE=self.root / 'data/participants.json', TRAINING_RECEIPT=self.root / 'outputs/training.json',
+            CHECKPOINT_DIR=self.root / 'outputs/checkpoints',
+        )
         self.patch.start()
         self.addCleanup(self.patch.stop)
 
@@ -58,3 +64,67 @@ class LauncherTests(unittest.TestCase):
                                   'warmup_steps': 0})
         self.assertEqual(flags, ['--learning-rate', '0.0001', '--max-steps', '300', '--epochs', '3', '--validation-examples', '512',
                                  '--eval-steps', '500', '--max-seq-len', '512', '--warmup-steps', '0'])
+
+    def test_new_run_forwards_an_explicit_training_example_cap(self):
+        models = {config.OLLAMA_BASE_MODEL: {}}
+        with patch('run_chat.has_base_weights', return_value=True), patch('run_chat.run_stage') as stage:
+            prepare_model(models, {'dataset_id': 'A'}, 'cuda', train_examples=20)
+        self.assertEqual(stage.call_args_list, [
+            call('finetune.py', '--train-examples', '20'), call('export_to_ollama.py', '--merge-device', 'cuda'),
+        ])
+
+    def test_resume_uses_the_saved_cap_and_rejects_a_different_one(self):
+        recipe = {
+            'dataset_id': 'A', 'learning_rate': 0.0001, 'max_steps': 300, 'epochs': 2, 'train_examples': 20,
+            'validation_examples': 128, 'eval_steps': 100, 'prompt': {'max_tokens': 512}, 'warmup_steps': 0,
+        }
+        write_json(config.TRAINING_RECEIPT, {'status': 'training', 'recipe': recipe})
+        (config.CHECKPOINT_DIR / 'checkpoint-1').mkdir(parents=True)
+
+        with patch('run_chat.has_base_weights', return_value=True), patch('run_chat.run_stage') as stage:
+            prepare_model({config.OLLAMA_BASE_MODEL: {}}, {'dataset_id': 'A'}, 'cuda', train_examples=20)
+            self.assertEqual(stage.call_args_list, [
+                call('finetune.py', *resume_arguments(recipe), '--resume'),
+                call('export_to_ollama.py', '--merge-device', 'cuda'),
+            ])
+            stage.reset_mock()
+            with self.assertRaisesRegex(ValueError, 'differs from the saved recipe'):
+                prepare_model({}, {'dataset_id': 'A'}, 'cuda', train_examples=21)
+            stage.assert_not_called()
+
+    def test_registered_model_checks_requested_cap_against_its_training_receipt(self):
+        config.PARTICIPANTS_FILE.parent.mkdir()
+        config.PARTICIPANTS_FILE.write_text('["Me", "Alice"]', encoding='utf-8')
+        receipt = {
+            'status': 'complete', 'recipe': {'dataset_id': 'A', 'train_examples': 20},
+            'adapter_sha256': 'adapter-A', 'adapter_config_sha256': 'settings-A',
+        }
+        write_json(config.TRAINING_RECEIPT, receipt)
+        registered = {'digest': 'registered'}
+        export = {'dataset_id': 'A', 'adapter_sha256': 'adapter-A', 'adapter_config_sha256': 'settings-A'}
+
+        with (
+            patch('run_chat.OllamaClient') as client,
+            patch('run_chat.prepare_dataset', return_value={'dataset_id': 'A', 'user_name': 'Me'}),
+            patch('run_chat.export_for_model', return_value=export),
+            patch('run_chat.run_stage') as stage,
+        ):
+            client.return_value.models.return_value = {config.OLLAMA_FINETUNED_MODEL: registered}
+            client.return_value.require_local_model.return_value = registered
+            with patch('sys.argv', ['run_chat.py', '--train-examples', '20']):
+                main()
+            stage.assert_called_once_with('chat.py', '--user-name', 'Me')
+            stage.reset_mock()
+            with patch('sys.argv', ['run_chat.py', '--train-examples', '21']), redirect_stderr(StringIO()) as output:
+                with self.assertRaises(SystemExit) as failure:
+                    main()
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn('differs from the saved recipe', output.getvalue())
+            stage.assert_not_called()
+            export['adapter_sha256'] = 'another-adapter'
+            with patch('sys.argv', ['run_chat.py', '--train-examples', '20']), redirect_stderr(StringIO()) as output:
+                with self.assertRaises(SystemExit) as failure:
+                    main()
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn('no matching training receipt', output.getvalue())
+            stage.assert_not_called()
