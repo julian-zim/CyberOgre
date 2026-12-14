@@ -90,10 +90,20 @@ def obfuscate_export(source: Path, destination: Path) -> None:
     if source.resolve() == destination.resolve():
         raise ValueError("input and output must be different files")
 
-    # Keep the sender intact during schema validation, then replace it before writing.
-    schema = MESSAGE_SCHEMA | {"sender": str}
+    # Signal exports reactions as [name, emoji]. Keep names through validation
+    # so both fields can share the export's sender mapping.
+    schema = MESSAGE_SCHEMA | {"sender": str, "reactions": [(str, MASK)]}
     labels = [f"Sender{index + 1}-{secrets.token_hex(4)}" for index in range(SENDER_LABEL_COUNT)]
     sender_labels: dict[str, str] = {}
+
+    def label_for(name: str) -> str:
+        sender = name.strip()
+        if not sender:
+            return name
+        if sender not in sender_labels:
+            index = len(sender_labels)
+            sender_labels[sender] = labels[index] if index < len(labels) else secrets.choice(labels)
+        return sender_labels[sender]
 
     # Publish the output only after every record passes validation.
     with source.open("rb") as input_file:
@@ -110,12 +120,10 @@ def obfuscate_export(source: Path, destination: Path) -> None:
                             output_file.write("\n")
                             continue
                         record = obfuscate(json.loads(line), schema)
-                        sender = record.get("sender", "").strip()
-                        if sender:
-                            if sender not in sender_labels:
-                                index = len(sender_labels)
-                                sender_labels[sender] = labels[index] if index < len(labels) else secrets.choice(labels)
-                            record["sender"] = sender_labels[sender]
+                        if "sender" in record:
+                            record["sender"] = label_for(record["sender"])
+                        for reaction in record.get("reactions", []):
+                            reaction[0] = label_for(reaction[0])
                         output_file.write(json.dumps(record) + "\n")
                     except json.JSONDecodeError as error:
                         raise ValueError(
