@@ -3,6 +3,7 @@
 Everything tunable lives here so the individual scripts stay simple.
 Defaults are chosen for an RTX 2070 (8 GB VRAM, Turing -> no bf16) and 16 GB RAM.
 """
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -28,18 +29,25 @@ OLLAMA_QUANTIZATION = "q4_K_M"
 # --------------------------------------------------------------------------- #
 # Paths
 # --------------------------------------------------------------------------- #
-MODELS_DIR = ROOT / "models"
+if project_home := os.environ.get("CYBEROGRE_HOME"):
+    WORK_DIR = Path(project_home).expanduser().resolve()
+elif data_home := os.environ.get("DATA"):
+    WORK_DIR = (Path(data_home).expanduser() / "CyberOgre").resolve()
+else:
+    WORK_DIR = ROOT
+
+MODELS_DIR = WORK_DIR / "models"
 BASE_MODEL_DIR = MODELS_DIR / "base"          # HF weights
 ADAPTER_DIR = MODELS_DIR / "lora_adapter"     # finetuning output (LoRA weights only)
 MERGED_MODEL_DIR = MODELS_DIR / "merged"      # base + LoRA merged, fp16 safetensors
-CHECKPOINT_DIR = ROOT / "outputs" / "checkpoints"
+CHECKPOINT_DIR = WORK_DIR / "outputs" / "checkpoints"
 
-DATA_DIR = ROOT / "data"
+DATA_DIR = WORK_DIR / "data"
 TRAIN_FILE = DATA_DIR / "train.jsonl"
 VAL_FILE = DATA_DIR / "val.jsonl"
 PARTICIPANTS_FILE = DATA_DIR / "participants.json"
 
-MODELFILE = ROOT / "Modelfile"
+MODELFILE = WORK_DIR / "Modelfile"
 
 # --------------------------------------------------------------------------- #
 # Dataset construction

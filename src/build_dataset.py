@@ -28,6 +28,7 @@ def split_sessions(messages: list[Message]) -> list[list[Message]]:
 
 
 def make_samples(session: list[Message]) -> list[dict]:
+    entries = [{"sender": message.sender, "text": message.text} for message in session]
     samples = []
     for i in range(1, len(session)):   # need at least one context message
         target = session[i]
@@ -35,10 +36,9 @@ def make_samples(session: list[Message]) -> list[dict]:
             continue
         if len(target.text.strip()) < config.MIN_TARGET_CHARS:
             continue
-        context = session[max(0, i - config.CONTEXT_MESSAGES):i]
         samples.append({
-            "context": [{"sender": m.sender, "text": m.text} for m in context],
-            "response": {"sender": target.sender, "text": target.text},
+            "context": entries[max(0, i - config.CONTEXT_MESSAGES):i],
+            "response": entries[i],
         })
     return samples
 
@@ -57,18 +57,21 @@ def main() -> None:
     samples: list[dict] = []
     participants: set[str] = set()
     for path in args.inputs:
-        messages = parse_chat_history(path)
+        try:
+            messages = parse_chat_history(path)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
         participants.update(m.sender for m in messages)
         for session in split_sessions(messages):
             samples.extend(make_samples(session))
         print(f"{path}: {len(messages)} messages")
 
-    if not samples:
-        raise SystemExit("No training samples produced — check your parser output.")
+    if len(samples) < 2:
+        raise SystemExit("At least two samples are required to create training and validation sets.")
 
     # Split by contiguous blocks rather than random samples: neighbouring samples
     # share most of their context, so a random split would leak into validation.
-    n_val = max(1, int(len(samples) * config.VAL_FRACTION))
+    n_val = min(len(samples) - 1, max(1, int(len(samples) * config.VAL_FRACTION)))
     val, train = samples[-n_val:], samples[:-n_val]
     random.Random(config.SEED).shuffle(train)
 

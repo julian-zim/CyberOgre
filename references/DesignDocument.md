@@ -10,13 +10,13 @@ The pipeline uses the original Hugging Face model weights for training. The matc
 
 | Component | Responsibility and outputs |
 | --- | --- |
-| [`src/config.py`](../src/config.py) | Central settings for model IDs, paths, dataset construction, training, and inference. Generated paths are relative to `src/`. |
-| [`src/fetch_model.py`](../src/fetch_model.py) | Pulls the Ollama baseline and downloads Hugging Face weights and tokenizer files to `src/models/base/`. Use `--skip-ollama` or `--skip-hf` to skip an existing download. |
+| [`src/config.py`](../src/config.py) | Central settings for model IDs, paths, dataset construction, training, and inference. Paths below are relative to the working directory. |
+| [`src/fetch_model.py`](../src/fetch_model.py) | Pulls the Ollama baseline and downloads Hugging Face weights and tokenizer files to `models/base/`. Use `--skip-ollama` or `--skip-hf` to skip an existing download. |
 | [`src/chat_parser.py`](../src/chat_parser.py) | Converts a chat export file or directory into a chronological list of `Message` objects. |
-| [`src/build_dataset.py`](../src/build_dataset.py) | Processes one or more exports and writes `src/data/train.jsonl`, `src/data/val.jsonl`, and `src/data/participants.json`. |
+| [`src/build_dataset.py`](../src/build_dataset.py) | Processes one or more exports and writes `data/train.jsonl`, `data/val.jsonl`, and `data/participants.json`. |
 | [`src/prompt_format.py`](../src/prompt_format.py) | Defines the shared transcript format, system prompt, completion format, and reply parsing. |
-| [`src/finetune.py`](../src/finetune.py) | Trains the QLoRA adapter on CUDA, writes checkpoints to `src/outputs/checkpoints/`, and saves the adapter and tokenizer to `src/models/lora_adapter/`. `--resume` continues from the latest checkpoint. |
-| [`src/export_to_ollama.py`](../src/export_to_ollama.py) | Loads the base model in fp16 on CPU, merges the adapter, saves safetensors and tokenizer files in `src/models/merged/`, and creates the Ollama model from `src/Modelfile`. The Modelfile uses the base Ollama template. `--skip-merge` reuses existing merged weights. |
+| [`src/finetune.py`](../src/finetune.py) | Trains the QLoRA adapter on CUDA, writes checkpoints to `outputs/checkpoints/`, and saves the adapter and tokenizer to `models/lora_adapter/`. `--resume` continues from the latest checkpoint. |
+| [`src/export_to_ollama.py`](../src/export_to_ollama.py) | Loads the base model in fp16 on CPU, merges the adapter, saves safetensors and tokenizer files in `models/merged/`, and creates the Ollama model from the generated `Modelfile`. The Modelfile uses the base Ollama template. `--skip-merge` reuses existing merged weights. |
 | [`src/chat.py`](../src/chat.py) | Reads participant metadata and sends generation requests to Ollama's `/api/chat` endpoint. |
 
 ## Local data directory
@@ -25,15 +25,15 @@ On Julian's machine, `$DATA` is set to `/home/julian-zim/Files/Data`, so the ext
 
 | Path | Observed contents or configured purpose |
 | --- | --- |
-| `Chat/` | Contains a local JSON file. |
+| `Chat/` | Contains a JSON Lines file labeled obfuscated. It is suitable for format checks. Training requires consistent sender names and message text. |
 | `Chat/SignalExport/` | The destination configured in [`export-chats.sh`](../export-chats.sh). This directory was absent when the layout was checked. |
 | `models/base/` | Contains two safetensors files, model configuration, tokenizer files, and a `.cache/` directory. |
 
-The dataset builder takes the raw export path as a command-line argument. The Python pipeline resolves its working paths relative to `src/`. It writes datasets and participant metadata to `src/data/`, looks for its base weights in `src/models/base/`, and writes checkpoints to `src/outputs/checkpoints/`. Reusing the external weights requires configuring the Python pipeline to use the external `models/base/` directory.
+The dataset builder takes the raw export path as a command-line argument. All Python stages resolve their working directory from `CYBEROGRE_HOME` if set, then `$DATA/CyberOgre` if `DATA` is set. Both variables are optional. Without either, the pipeline uses `src/`. To reuse artifacts from an earlier checkout-local run when `DATA` is set, point `CYBEROGRE_HOME` at that checkout's `src/`.
 
 ## Export and dataset contract
 
-- The tracked parser is a stub. Implement `parse_chat_history(path)` for the export in use before running the dataset builder. Keep export-specific field mappings, sender normalization, and handling of system events, attachments, and multiline messages in the parser.
+- The parser reads Signal JSON Lines from a file or a directory containing exactly one `.json` or `.jsonl` file. It uses `sender`, `body`, and the ISO 8601 `date`. It keeps multiline bodies and skips empty messages, deleted messages, and call events. Attachments, reactions, and quote metadata are kept out of the transcript. Offset-aware dates are converted to UTC. Offset-free dates retain their exported clock time.
 - Each `Message` has a sender, text, and an optional timestamp. Return messages oldest first. Make consistent display names match the value of `USER_NAME` where applicable. When two adjacent messages have timestamps and their gap exceeds `SESSION_GAP_HOURS` (six hours by default), the builder starts a new session. Each input export is handled independently.
 - Each JSONL row contains a `context` array of prior `{sender, text}` objects and a `response` object with the same fields. The builder uses up to 20 context messages by default and requires at least one. Excluded senders and targets shorter than the configured minimum are filtered as responses. Their messages can still appear in context.
 - Validation uses the tail of the generated sample list (3% by default, with a minimum of one row). The training rows are shuffled with the configured seed. Using a contiguous holdout reduces overlap across splits compared with randomly splitting neighboring samples. Adjacent samples at the split boundary can still share context.
@@ -49,7 +49,7 @@ The dataset builder takes the raw export path as a command-line argument. The Py
 
 ## Running and verifying changes
 
-Follow the [README setup](../README.md#setup) for Python 3.11–3.12, CUDA-enabled PyTorch, dependencies, and a running Ollama server. Set `USER_NAME` in `src/config.py` and implement the parser for the export format before starting an end-to-end run. From the repository root, run:
+Follow the [README setup](../README.md#setup) for Python 3.11–3.12, CUDA-enabled PyTorch, dependencies, and a running Ollama server. Set `USER_NAME` in `src/config.py` to the display name in the export. From the repository root, run:
 
 ```bash
 python src/fetch_model.py
@@ -63,4 +63,4 @@ Use `python src/chat.py --model qwen2.5:3b` to compare the untuned baseline usin
 
 ## Private and generated files
 
-Keep raw exports, generated datasets and participant metadata, model weights, adapters, and checkpoints local. Fine-tuned weights can retain private chat content. The current ignore rules do not cover the pipeline's generated directories or `src/Modelfile`. Inspect the staged diff before committing, including any logs and examples.
+Keep raw exports, generated datasets and participant metadata, model weights, adapters, and checkpoints local. Fine-tuned weights can retain private chat content. Git ignores the generated directories and Modelfile in the repository fallback. Inspect the staged diff before committing, including any logs and examples.

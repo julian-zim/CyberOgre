@@ -1,6 +1,13 @@
 # Python
 __pycache__/
 *.pyc
+.venv/
+
+# Local training artifacts when using the repository fallback
+/src/data/
+/src/models/
+/src/outputs/
+/src/Modelfile
 
 # IDE
 .idea
