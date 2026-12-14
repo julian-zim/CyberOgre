@@ -37,7 +37,9 @@ python src/export_to_ollama.py   # add --merge-device cuda when system RAM is ti
 python src/chat.py              # add --model qwen2.5:3b for the untuned baseline
 ```
 
-Training evaluates validation loss every 200 optimizer updates and stops after three consecutive evaluations without meaningful improvement. The adapter saved for Ollama comes from the checkpoint with the lowest validation loss.
+Training evaluates a fixed sample of up to 512 validation examples every 500 optimizer updates and stops after three consecutive evaluations without meaningful improvement. The adapter saved for Ollama comes from the checkpoint with the lowest validation loss.
+
+Use `CYBEROGRE_RUN=pilot-lr2 python src/finetune.py --max-steps 300 --learning-rate 0.0002` for a named, bounded run. A second run name keeps the candidate adapters and checkpoints separate while both runs use the same prepared data.
 
 ## Privacy
 

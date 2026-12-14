@@ -1,13 +1,8 @@
-"""QLoRA finetuning of the base model on the chat dataset.
-
-The base model is loaded in 4-bit (NF4) and only small LoRA adapter matrices
-are trained, which keeps a 3B model well within 8 GB VRAM. Loss is computed on
-the predicted message only, not on the context.
-
-Usage:  python finetune.py [--resume]
-"""
+"""Train a QLoRA adapter on the prepared chat dataset or run a bounded pilot."""
 import argparse
 import json
+import math
+from importlib.metadata import version
 
 import torch
 from datasets import load_dataset
@@ -20,16 +15,20 @@ from transformers import (
     EarlyStoppingCallback,
     Trainer,
     TrainingArguments,
+    set_seed,
 )
+from transformers.trainer_utils import get_last_checkpoint
 
 import config
-from prompt_format import build_completion, build_prompt
+from dataset_artifacts import artifact_lock, file_digest, load_manifest, sample_indices
+from prompt_format import build_completion
+from prompt_window import PROMPT_VERSION, PromptWindow
+from run_artifacts import TRAINING_VERSION, base_fingerprint, read_json, write_json
 
 
 class ValidationEarlyStopping(EarlyStoppingCallback):
     def on_train_begin(self, args, state, control, **kwargs):
         super().on_train_begin(args, state, control, **kwargs)
-        # Checkpoints created before early stopping have no state for this callback.
         state.stateful_callbacks.setdefault(type(self).__name__, self.state())
 
     def on_step_end(self, args, state, control, **kwargs):
@@ -39,77 +38,121 @@ class ValidationEarlyStopping(EarlyStoppingCallback):
             control.should_save = True
 
 
-def make_encoder(tokenizer, participants: list[str]):
-    max_seq_len = config.MAX_SEQ_LEN
-
-    def tokenize(text: str) -> list[int]:
-        return tokenizer(text, add_special_tokens=False)["input_ids"]
-
-    empty_prompt = build_prompt([], participants)
-    if len(tokenize(tokenizer.apply_chat_template(
-        empty_prompt, tokenize=False, add_generation_prompt=True,
-    ))) >= max_seq_len:
-        raise ValueError(
-            "The system prompt leaves no room for a reply. "
-            "Check that the chat export uses consistent sender names and review MAX_SEQ_LEN."
-        )
-
+def make_encoder(window: PromptWindow):
     def encode(sample: dict) -> dict:
-        context = sample["context"]
-        completion = build_completion(sample["response"]["sender"], sample["response"]["text"])
-        while True:
-            prompt_msgs = build_prompt(context, participants)
-            prompt_text = tokenizer.apply_chat_template(prompt_msgs, tokenize=False, add_generation_prompt=True)
-            full_text = tokenizer.apply_chat_template(prompt_msgs + [completion], tokenize=False)
-            prompt_ids = tokenize(prompt_text)
-            if not full_text.startswith(prompt_text):
-                raise ValueError("The chat template must place the generated reply after the prompt.")
-            completion_ids = tokenize(full_text[len(prompt_text):])
-            if len(prompt_ids) + len(completion_ids) <= max_seq_len or not context:
-                break
-            context = context[1:]   # drop the oldest message and retry
-
-        completion_ids = completion_ids[:max_seq_len - len(prompt_ids)]
+        prompt = window.pack(sample['context'])
+        completion = build_completion(sample['response']['sender'], sample['response']['text'])
+        full_text = window.tokenizer.apply_chat_template(prompt.messages + [completion], tokenize=False)
+        if not full_text.startswith(prompt.text):
+            raise ValueError('The chat template must place the generated reply after the prompt.')
+        reply_limit = window.max_tokens - len(prompt.token_ids)
+        completion_ids = window.tokenize(full_text[len(prompt.text):])[:reply_limit]
         if not completion_ids:
-            raise ValueError("The chat template produced no reply tokens to train on.")
-        input_ids = prompt_ids + completion_ids
-        labels = [-100] * len(prompt_ids) + completion_ids
-        return {"input_ids": input_ids, "attention_mask": [1] * len(input_ids), "labels": labels}
-
+            raise ValueError('The chat template produced no reply tokens to train on.')
+        input_ids = prompt.token_ids + completion_ids
+        return {
+            'input_ids': input_ids,
+            'attention_mask': [1] * len(input_ids),
+            'labels': [-100] * len(prompt.token_ids) + completion_ids,
+        }
     return encode
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--resume", action="store_true", help="resume from the latest checkpoint")
-    args = parser.parse_args()
+def positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError('must be a positive integer')
+    return number
 
+
+def positive_float(value: str) -> float:
+    number = float(value)
+    if not math.isfinite(number) or number <= 0:
+        raise argparse.ArgumentTypeError('must be a finite positive number')
+    return number
+
+
+def training_recipe(args: argparse.Namespace, manifest: dict, use_bf16: bool) -> dict:
+    return {
+        'dataset_id': manifest['dataset_id'],
+        'base_model': config.HF_BASE_MODEL,
+        'base_sha256': base_fingerprint(),
+        'prompt': {
+            'version': PROMPT_VERSION,
+            'max_tokens': args.max_seq_len,
+            'reply_reserve': config.REPLY_RESERVE_TOKENS,
+            'context_messages': manifest['rules']['context_messages'],
+        },
+        'learning_rate': args.learning_rate,
+        'warmup_steps': args.warmup_steps,
+        'epochs': config.NUM_EPOCHS,
+        'max_steps': args.max_steps,
+        'train_examples': args.train_examples,
+        'validation_examples': args.validation_examples,
+        'eval_steps': args.eval_steps,
+        'batch_size': config.BATCH_SIZE,
+        'accumulation_steps': config.GRAD_ACCUM_STEPS,
+        'seed': config.SEED,
+        'precision': 'bf16' if use_bf16 else 'fp16',
+        'fp16_initial_scale': config.FP16_INIT_SCALE,
+        'early_stopping': {'patience': config.EARLY_STOPPING_PATIENCE, 'min_delta': config.EARLY_STOPPING_MIN_DELTA},
+        'lora': {'rank': config.LORA_R, 'alpha': config.LORA_ALPHA, 'dropout': config.LORA_DROPOUT,
+                 'targets': list(config.LORA_TARGET_MODULES)},
+    }
+
+
+def open_training_run(recipe: dict, resume: bool) -> tuple[str | None, dict]:
+    checkpoint = get_last_checkpoint(str(config.CHECKPOINT_DIR)) if config.CHECKPOINT_DIR.is_dir() else None
+    if resume:
+        if checkpoint is None or not config.TRAINING_RECEIPT.is_file():
+            raise ValueError('Resume requires a checkpoint and its training receipt in the selected run.')
+        receipt = read_json(config.TRAINING_RECEIPT)
+        if receipt.get('version') != TRAINING_VERSION or receipt.get('recipe') != recipe:
+            raise ValueError('Resume settings, dataset, or base model differ from the saved run. Select a new CYBEROGRE_RUN.')
+        if receipt.get('status') == 'complete':
+            raise ValueError('This run already completed. Select a new CYBEROGRE_RUN for another trial.')
+    elif checkpoint is not None or config.ADAPTER_DIR.exists():
+        raise ValueError('This run already has training artifacts. Use --resume for an interrupted run or select a new CYBEROGRE_RUN.')
+    receipt = {'version': TRAINING_VERSION, 'recipe': recipe, 'status': 'training',
+               'packages': {name: version(name) for name in ('torch', 'transformers', 'peft', 'bitsandbytes')}}
+    return checkpoint, receipt
+
+
+def train(args: argparse.Namespace) -> None:
     if not torch.cuda.is_available():
-        raise SystemExit("CUDA not available — install a CUDA build of PyTorch (see README).")
-
-    participants = json.loads(config.PARTICIPANTS_FILE.read_text(encoding="utf-8"))
-
-    tokenizer = AutoTokenizer.from_pretrained(config.BASE_MODEL_DIR)
+        raise SystemExit('CUDA not available — install a CUDA build of PyTorch (see README).')
+    manifest = load_manifest('train', 'validation', 'participants')
+    participants = json.loads(config.PARTICIPANTS_FILE.read_text(encoding='utf-8'))
+    tokenizer = AutoTokenizer.from_pretrained(config.BASE_MODEL_DIR, local_files_only=True)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    encoder = make_encoder(tokenizer, participants)
-    raw = load_dataset("json", data_files={"train": str(config.TRAIN_FILE), "validation": str(config.VAL_FILE)})
-    dataset = raw.map(encoder, remove_columns=raw["train"].column_names)
-
     use_bf16 = torch.cuda.is_bf16_supported(including_emulation=False)
+    recipe = training_recipe(args, manifest, use_bf16)
+    checkpoint, receipt = open_training_run(recipe, args.resume)
+    prompt = recipe['prompt']
+    window = PromptWindow(tokenizer, participants, prompt['max_tokens'], prompt['reply_reserve'], prompt['context_messages'])
+    write_json(config.TRAINING_RECEIPT, receipt)
+    raw = load_dataset('json', data_files={'train': str(config.TRAIN_FILE), 'validation': str(config.VAL_FILE)})
+    for key, limit in (('train', args.train_examples), ('validation', args.validation_examples)):
+        raw[key] = raw[key].select(sample_indices(len(raw[key]), limit, config.SEED))
+    print(f"Training on {len(raw['train']):,} examples with a fixed validation sample of {len(raw['validation']):,}.")
+    dataset = raw.map(make_encoder(window), remove_columns=raw['train'].column_names)
+
+    set_seed(config.SEED)
     compute_dtype = torch.bfloat16 if use_bf16 else torch.float16
-    print(f"Training precision: {'bf16' if use_bf16 else 'fp16'}")
+    print(f"Training precision: {recipe['precision']}")
     model = AutoModelForCausalLM.from_pretrained(
         config.BASE_MODEL_DIR,
+        local_files_only=True,
         quantization_config=BitsAndBytesConfig(
             load_in_4bit=True,
-            bnb_4bit_quant_type="nf4",
+            bnb_4bit_quant_type='nf4',
             bnb_4bit_compute_dtype=compute_dtype,
             bnb_4bit_use_double_quant=True,
         ),
         dtype=compute_dtype,
-        device_map={"": 0},
+        device_map={'': 0},
     )
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
     model = get_peft_model(model, LoraConfig(
@@ -117,7 +160,7 @@ def main() -> None:
         lora_alpha=config.LORA_ALPHA,
         lora_dropout=config.LORA_DROPOUT,
         target_modules=config.LORA_TARGET_MODULES,
-        task_type="CAUSAL_LM",
+        task_type='CAUSAL_LM',
     ))
     model.print_trainable_parameters()
 
@@ -126,35 +169,35 @@ def main() -> None:
         per_device_train_batch_size=config.BATCH_SIZE,
         per_device_eval_batch_size=config.BATCH_SIZE,
         gradient_accumulation_steps=config.GRAD_ACCUM_STEPS,
-        learning_rate=config.LEARNING_RATE,
+        learning_rate=args.learning_rate,
         num_train_epochs=config.NUM_EPOCHS,
-        warmup_steps=config.WARMUP_STEPS,
-        lr_scheduler_type="cosine",
-        optim="paged_adamw_8bit",
+        max_steps=args.max_steps or -1,
+        warmup_steps=args.warmup_steps,
+        lr_scheduler_type='cosine',
+        optim='paged_adamw_8bit',
         fp16=not use_bf16,
         bf16=use_bf16,
         gradient_checkpointing=True,
-        gradient_checkpointing_kwargs={"use_reentrant": False},
+        gradient_checkpointing_kwargs={'use_reentrant': False},
         logging_steps=config.LOGGING_STEPS,
-        eval_strategy="steps",
-        eval_steps=config.EVAL_STEPS,
-        save_strategy="steps",
-        save_steps=config.EVAL_STEPS,
+        eval_strategy='steps',
+        eval_steps=args.eval_steps,
+        save_strategy='steps',
+        save_steps=args.eval_steps,
         save_total_limit=2,
         load_best_model_at_end=True,
-        metric_for_best_model="eval_loss",
+        metric_for_best_model='eval_loss',
         greater_is_better=False,
         restore_callback_states_from_checkpoint=True,
         remove_unused_columns=False,
-        report_to="none",
+        report_to='none',
         seed=config.SEED,
     )
-
     trainer = Trainer(
         model=model,
         args=training_args,
-        train_dataset=dataset["train"],
-        eval_dataset=dataset["validation"],
+        train_dataset=dataset['train'],
+        eval_dataset=dataset['validation'],
         data_collator=DataCollatorForSeq2Seq(tokenizer, padding=True, label_pad_token_id=-100, pad_to_multiple_of=8),
         callbacks=[ValidationEarlyStopping(
             early_stopping_patience=config.EARLY_STOPPING_PATIENCE,
@@ -162,15 +205,41 @@ def main() -> None:
         )],
     )
     if scaler := trainer.accelerator.scaler:
-        scaler.load_state_dict({**scaler.state_dict(), "scale": config.FP16_INIT_SCALE})
-    trainer.train(resume_from_checkpoint=True if args.resume else None)
-
-    if trainer.state.best_model_checkpoint is not None:
-        print(f"Best validation loss: {trainer.state.best_metric:.4f} ({trainer.state.best_model_checkpoint})")
+        scaler.load_state_dict({**scaler.state_dict(), 'scale': config.FP16_INIT_SCALE})
+    trainer.train(resume_from_checkpoint=checkpoint)
+    if trainer.state.best_model_checkpoint is None or not math.isfinite(trainer.state.best_metric):
+        raise ValueError('Training did not produce a checkpoint with finite validation loss.')
+    print(f'Best validation loss: {trainer.state.best_metric:.4f} ({trainer.state.best_model_checkpoint})')
     model.save_pretrained(config.ADAPTER_DIR)
     tokenizer.save_pretrained(config.ADAPTER_DIR)
-    print(f"LoRA adapter saved to {config.ADAPTER_DIR}")
+    receipt.update(
+        status='complete', optimizer_steps=trainer.state.global_step, best_validation_loss=trainer.state.best_metric,
+        adapter_sha256=file_digest(config.ADAPTER_DIR / 'adapter_model.safetensors'),
+        adapter_config_sha256=file_digest(config.ADAPTER_DIR / 'adapter_config.json'),
+    )
+    write_json(config.TRAINING_RECEIPT, receipt)
+    print(f'LoRA adapter saved to {config.ADAPTER_DIR}')
 
 
-if __name__ == "__main__":
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--resume', action='store_true', help='resume the latest checkpoint of the same run')
+    parser.add_argument('--learning-rate', type=positive_float, default=config.LEARNING_RATE)
+    parser.add_argument('--max-steps', type=positive_int, help='limit optimizer steps for a pilot')
+    parser.add_argument('--train-examples', type=positive_int, help='limit training examples with a fixed seeded sample')
+    parser.add_argument('--validation-examples', type=positive_int, default=config.VALIDATION_EXAMPLES)
+    parser.add_argument('--eval-steps', type=positive_int, default=config.EVAL_STEPS)
+    parser.add_argument('--max-seq-len', type=positive_int, default=config.MAX_SEQ_LEN)
+    parser.add_argument('--warmup-steps', type=int, default=config.WARMUP_STEPS)
+    args = parser.parse_args()
+    if args.warmup_steps < 0:
+        parser.error('--warmup-steps must be nonnegative')
+    try:
+        with artifact_lock(config.DATA_DIR / '.lock', shared=True), artifact_lock(config.RUN_OUTPUT_DIR / '.lock'):
+            train(args)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+
+
+if __name__ == '__main__':
     main()

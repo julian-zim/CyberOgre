@@ -13,13 +13,14 @@ import subprocess
 import sys
 
 import config
+from ollama_local import ollama_environment
 
 
 def pull_ollama(tag: str) -> None:
     if shutil.which("ollama") is None:
         sys.exit("`ollama` not found on PATH. Install it from https://ollama.com first.")
     print(f"==> ollama pull {tag}")
-    subprocess.run(["ollama", "pull", tag], check=True)
+    subprocess.run(["ollama", "pull", tag], check=True, env=ollama_environment())
 
 
 def download_hf(repo_id: str) -> None:

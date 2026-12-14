@@ -4,6 +4,7 @@ Everything tunable lives here so the individual scripts stay simple.
 Defaults are chosen for an RTX 2070 (8 GB VRAM, Turing -> no bf16) and 16 GB RAM.
 """
 import os
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -21,8 +22,6 @@ ROOT = Path(__file__).resolve().parent
 OLLAMA_BASE_MODEL = "qwen2.5:3b"
 HF_BASE_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 
-# Name of the finetuned model inside Ollama.
-OLLAMA_FINETUNED_MODEL = "friends-bot"
 # GGUF quantization used by llama-quantize.
 OLLAMA_QUANTIZATION = "Q4_K_M"
 
@@ -39,9 +38,18 @@ else:
 
 MODELS_DIR = WORK_DIR / "models"
 BASE_MODEL_DIR = MODELS_DIR / "base"          # HF weights
-ADAPTER_DIR = MODELS_DIR / "lora_adapter"     # finetuning output (LoRA weights only)
-MERGED_MODEL_DIR = MODELS_DIR / "merged"      # base + LoRA merged, fp16 safetensors
-CHECKPOINT_DIR = WORK_DIR / "outputs" / "checkpoints"
+RUN_NAME = os.environ.get("CYBEROGRE_RUN", "")
+if RUN_NAME and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", RUN_NAME):
+    raise SystemExit("CYBEROGRE_RUN must contain lowercase letters, digits, or hyphens and start with a letter or digit.")
+RUN_MODELS_DIR = MODELS_DIR / "runs" / RUN_NAME if RUN_NAME else MODELS_DIR
+RUN_OUTPUT_DIR = WORK_DIR / "outputs" / "runs" / RUN_NAME if RUN_NAME else WORK_DIR / "outputs"
+ADAPTER_DIR = RUN_MODELS_DIR / "lora_adapter"
+MERGED_MODEL_DIR = RUN_MODELS_DIR / "merged"
+GGUF_FILE = RUN_MODELS_DIR / "merged.gguf"
+CHECKPOINT_DIR = RUN_OUTPUT_DIR / "checkpoints"
+TRAINING_RECEIPT = RUN_OUTPUT_DIR / "training.json"
+EXPORT_RECEIPT = RUN_OUTPUT_DIR / "export.json"
+OLLAMA_FINETUNED_MODEL = f"friends-bot-{RUN_NAME}" if RUN_NAME else "friends-bot"
 
 DATA_DIR = WORK_DIR / "data"
 TRAIN_FILE = DATA_DIR / "train.jsonl"
@@ -50,7 +58,7 @@ TEST_FILE = DATA_DIR / "test.jsonl"
 PARTICIPANTS_FILE = DATA_DIR / "participants.json"
 DATASET_MANIFEST = DATA_DIR / "manifest.json"
 
-MODELFILE = WORK_DIR / "Modelfile"
+MODELFILE = (RUN_MODELS_DIR if RUN_NAME else WORK_DIR) / "Modelfile"
 
 # --------------------------------------------------------------------------- #
 # Dataset construction
@@ -78,6 +86,7 @@ SEED = 42
 # Finetuning (QLoRA)
 # --------------------------------------------------------------------------- #
 MAX_SEQ_LEN = 512             # tokens per sample; oldest context is dropped to fit
+REPLY_RESERVE_TOKENS = 96     # leave the same reply space in training and chat
 BATCH_SIZE = 1
 GRAD_ACCUM_STEPS = 16         # effective batch = BATCH_SIZE * GRAD_ACCUM_STEPS
 FP16_INIT_SCALE = 1024        # conservative start for dynamic loss scaling on Turing
@@ -89,7 +98,7 @@ LORA_ALPHA = 32
 LORA_DROPOUT = 0.05
 LORA_TARGET_MODULES = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 LOGGING_STEPS = 10
-EVAL_STEPS = 200              # evaluate and save at the same steps
+EVAL_STEPS = 500              # evaluate and save at the same steps
 EARLY_STOPPING_PATIENCE = 3  # consecutive evaluations without sufficient improvement
 EARLY_STOPPING_MIN_DELTA = 0.001
 

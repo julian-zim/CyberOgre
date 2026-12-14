@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 
 import config
+from ollama_local import ollama_environment
 
 
 def merge(device: str) -> None:
@@ -36,13 +37,14 @@ def merge(device: str) -> None:
 def base_template() -> str:
     """Chat template of the Ollama base model, so prompting matches training."""
     out = subprocess.run(
-        ["ollama", "show", config.OLLAMA_BASE_MODEL, "--template"], check=True, stdout=subprocess.PIPE, text=True,
+        ["ollama", "show", config.OLLAMA_BASE_MODEL, "--template"], check=True,
+        stdout=subprocess.PIPE, text=True, env=ollama_environment(),
     )
     return out.stdout.strip()
 
 
 def convert_to_gguf(converter: Path, quantizer: Path) -> Path:
-    output = config.MODELS_DIR / "merged.gguf"
+    output = config.GGUF_FILE
     with tempfile.TemporaryDirectory(prefix="gguf-", dir=output.parent) as directory:
         fp16 = Path(directory) / "merged-f16.gguf"
         quantized = Path(directory) / "merged-quantized.gguf"
@@ -73,7 +75,7 @@ def write_modelfile(template: str, gguf: Path) -> None:
 def create_ollama_model(name: str) -> None:
     cmd = ["ollama", "create", name, "-f", str(config.MODELFILE)]
     print("==> " + " ".join(cmd))
-    subprocess.run(cmd, check=True)
+    subprocess.run(cmd, check=True, env=ollama_environment())
     print(f"Done. Try it:  ollama run {name}  or  python src/chat.py --model {name}")
 
 
