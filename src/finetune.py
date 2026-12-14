@@ -8,8 +8,15 @@ from zipfile import is_zipfile
 
 import torch
 from datasets import load_dataset
-from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+from peft import (
+    LoraConfig,
+    get_peft_model,
+    get_peft_model_state_dict,
+    prepare_model_for_kbit_training,
+    set_peft_model_state_dict,
+)
 from safetensors import SafetensorError, safe_open
+from safetensors.torch import load_file
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
@@ -101,9 +108,10 @@ def training_recipe(args: argparse.Namespace, manifest: dict, use_bf16: bool) ->
     }
 
 
-def resumable_checkpoint(precision: str) -> Path | None:
+def resumable_checkpoint(precision: str, checkpoint_dir: Path | None = None) -> Path | None:
     candidates = []
-    for path in config.CHECKPOINT_DIR.glob('checkpoint-*'):
+    directory = checkpoint_dir if checkpoint_dir is not None else config.CHECKPOINT_DIR
+    for path in directory.glob('checkpoint-*'):
         suffix = path.name.removeprefix('checkpoint-')
         if suffix.isascii() and suffix.isdecimal() and path.is_dir():
             candidates.append((int(suffix), path))
@@ -125,14 +133,57 @@ def resumable_checkpoint(precision: str) -> Path | None:
     return None
 
 
+def load_initial_adapter(source: str, recipe: dict) -> dict[str, torch.Tensor]:
+    if source and not config.RUN_NAME_PATTERN.fullmatch(source):
+        raise ValueError('Use a valid source run name, or an empty name for the default run.')
+    if source == config.RUN_NAME:
+        raise ValueError('Select a new CYBEROGRE_RUN for training on a larger sample.')
+    output = config.WORK_DIR / 'outputs'
+    models = config.MODELS_DIR
+    if source:
+        output = output / 'runs' / source
+        models = models / 'runs' / source
+    if not (output / 'training.json').is_file():
+        raise ValueError(f'Source run {source or "(default)"} has no training receipt.')
+
+    with artifact_lock(output / '.lock', shared=True):
+        receipt = read_json(output / 'training.json')
+        previous = receipt.get('recipe', {})
+        if receipt.get('version') != TRAINING_VERSION or any(
+            recipe[key] != previous.get(key) for key in ('dataset_id', 'base_sha256', 'lora')
+        ) or recipe['prompt']['version'] != previous.get('prompt', {}).get('version'):
+            raise ValueError('The source run must use the same prepared dataset, base model, prompt version, and LoRA settings.')
+        if receipt.get('status') == 'complete':
+            adapter = models / 'lora_adapter'
+        else:
+            adapter = resumable_checkpoint(previous['precision'], output / 'checkpoints')
+            if adapter is None:
+                raise ValueError('The source run has no complete checkpoint.')
+        weights_path = adapter / 'adapter_model.safetensors'
+        fingerprints = {
+            'adapter_sha256': file_digest(weights_path),
+            'adapter_config_sha256': file_digest(adapter / 'adapter_config.json'),
+        }
+        if receipt.get('status') == 'complete' and any(receipt.get(key) != value for key, value in fingerprints.items()):
+            raise ValueError('The source adapter differs from its training receipt.')
+        weights = load_file(weights_path)
+    recipe['warm_start'] = {'run': source, 'snapshot': adapter.name, **fingerprints}
+    print(f'Initializing from {source or "(default)"}/{adapter.name} with a fresh optimizer.', flush=True)
+    return weights
+
+
 def open_training_run(recipe: dict, resume: bool) -> tuple[str | None, dict]:
     checkpoint = get_last_checkpoint(str(config.CHECKPOINT_DIR)) if config.CHECKPOINT_DIR.is_dir() else None
     if resume:
         if checkpoint is None or not config.TRAINING_RECEIPT.is_file():
             raise ValueError('Resume requires a checkpoint and its training receipt in the selected run.')
         receipt = read_json(config.TRAINING_RECEIPT)
-        if receipt.get('version') != TRAINING_VERSION or receipt.get('recipe') != recipe:
+        saved_recipe = receipt.get('recipe', {})
+        if receipt.get('version') != TRAINING_VERSION or {
+            key: value for key, value in saved_recipe.items() if key != 'warm_start'
+        } != recipe:
             raise ValueError('Resume settings, dataset, or base model differ from the saved run. Select a new CYBEROGRE_RUN.')
+        recipe = saved_recipe
         if receipt.get('status') == 'complete':
             raise ValueError('This run already completed. Select a new CYBEROGRE_RUN for another trial.')
         recoverable = resumable_checkpoint(recipe['precision'])
@@ -143,6 +194,10 @@ def open_training_run(recipe: dict, resume: bool) -> tuple[str | None, dict]:
         checkpoint = str(recoverable)
     elif checkpoint is not None or config.ADAPTER_DIR.exists():
         raise ValueError('This run already has training artifacts. Use --resume for an interrupted run or select a new CYBEROGRE_RUN.')
+    elif config.TRAINING_RECEIPT.is_file():
+        previous = read_json(config.TRAINING_RECEIPT)['recipe'].get('warm_start')
+        if previous is not None and previous != recipe.get('warm_start'):
+            raise ValueError('This run already recorded a different source adapter. Select a new CYBEROGRE_RUN.')
     receipt = {'version': TRAINING_VERSION, 'recipe': recipe, 'status': 'training',
                'packages': {name: version(name) for name in ('torch', 'transformers', 'peft', 'bitsandbytes')}}
     return checkpoint, receipt
@@ -159,6 +214,7 @@ def train(args: argparse.Namespace) -> None:
 
     use_bf16 = torch.cuda.is_bf16_supported(including_emulation=False)
     recipe = training_recipe(args, manifest, use_bf16)
+    initial_adapter = load_initial_adapter(args.init_from_run, recipe) if args.init_from_run is not None else None
     checkpoint, receipt = open_training_run(recipe, args.resume)
     prompt = recipe['prompt']
     window = PromptWindow(tokenizer, participants, prompt['max_tokens'], prompt['reply_reserve'], prompt['context_messages'])
@@ -198,6 +254,11 @@ def train(args: argparse.Namespace) -> None:
         target_modules=config.LORA_TARGET_MODULES,
         task_type='CAUSAL_LM',
     ))
+    if initial_adapter is not None:
+        if initial_adapter.keys() != get_peft_model_state_dict(model).keys():
+            raise ValueError('Source adapter tensors do not match the initialized LoRA adapter.')
+        set_peft_model_state_dict(model, initial_adapter)
+        del initial_adapter
     model.print_trainable_parameters()
 
     training_args = TrainingArguments(
@@ -261,7 +322,9 @@ def train(args: argparse.Namespace) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--resume', action='store_true', help='resume the latest complete checkpoint of the same run')
+    start = parser.add_mutually_exclusive_group()
+    start.add_argument('--resume', action='store_true', help='resume the latest complete checkpoint of the same run')
+    start.add_argument('--init-from-run', help='start a new run from a saved adapter or checkpoint in another run')
     parser.add_argument('--learning-rate', type=positive_float, default=config.LEARNING_RATE)
     parser.add_argument('--epochs', type=positive_int, default=config.NUM_EPOCHS, help='maximum complete passes over training data')
     parser.add_argument('--max-steps', type=positive_int, help='limit optimizer steps for a pilot')
@@ -276,7 +339,7 @@ def main() -> None:
     try:
         with artifact_lock(config.DATA_DIR / '.lock', shared=True), artifact_lock(config.RUN_OUTPUT_DIR / '.lock'):
             train(args)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, SafetensorError) as error:
         parser.error(str(error))
 
 

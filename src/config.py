@@ -39,7 +39,8 @@ else:
 MODELS_DIR = WORK_DIR / "models"
 BASE_MODEL_DIR = MODELS_DIR / "base"          # HF weights
 RUN_NAME = os.environ.get("CYBEROGRE_RUN", "")
-if RUN_NAME and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", RUN_NAME):
+RUN_NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+if RUN_NAME and not RUN_NAME_PATTERN.fullmatch(RUN_NAME):
     raise SystemExit("CYBEROGRE_RUN must contain lowercase letters, digits, or hyphens and start with a letter or digit.")
 RUN_MODELS_DIR = MODELS_DIR / "runs" / RUN_NAME if RUN_NAME else MODELS_DIR
 RUN_OUTPUT_DIR = WORK_DIR / "outputs" / "runs" / RUN_NAME if RUN_NAME else WORK_DIR / "outputs"

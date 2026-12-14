@@ -49,6 +49,15 @@ Resume an interrupted run by repeating the same training command with `--resume`
 
 `--eval-steps` sets both the evaluation and checkpoint intervals. The default is 500 optimizer steps. Choose this interval before starting, since it determines how much work may need to be repeated after an interruption and how often the trainer checks for early stopping.
 
+To keep a pilot's learned weights and train on a larger sample from the same prepared dataset, start a new run with `--init-from-run`.
+
+```bash
+CYBEROGRE_RUN=first-real-larger python src/finetune.py --init-from-run first-real --train-examples 50000
+CYBEROGRE_RUN=first-real-larger python src/run_chat.py
+```
+
+The source is the best saved adapter from a completed run or the latest complete checkpoint from an interrupted run. Pass `--init-from-run ""` if you trained the source without a run name. The new run samples from the same training pool and can revisit earlier examples. It starts with a fresh optimizer and learning-rate schedule. To resume an interrupted warm-started run from its own checkpoint, repeat its training settings with `--resume` in place of `--init-from-run`.
+
 For two finalists, add `--review 20 --report-name finalists` to an evaluation command with exactly two models. The local review file presents replies as A and B with the recorded speaker supplied to each model. Record which reply better fits the context and which sounds more like that person, allowing ties when appropriate. Open the metrics report for the blinding key after scoring. Review files contain held-out text and stay within the run's `outputs/` directory. Use a distinct report name for each comparison you want to keep.
 
 If models frequently pick the wrong speaker or emit invalid labels, add `--constrain-speaker`. The report scores both roster-constrained speaker selection and the complete two-stage reply, including failures to produce a message. The same flag in `run_chat.py` chooses the speaker first and then generates their text. Use validation results to choose between these modes.

@@ -101,6 +101,8 @@ def prepare_model(models: dict[str, dict], manifest: dict, merge_device: str, *,
         flags = resume_arguments(receipt['recipe']) if receipt else []
         if receipt and any(path.is_dir() for path in config.CHECKPOINT_DIR.glob('checkpoint-*')):
             flags.append('--resume')
+        elif receipt and 'warm_start' in receipt['recipe']:
+            flags.extend(['--init-from-run', receipt['recipe']['warm_start']['run']])
         elif not receipt and train_examples is not None:
             flags.extend(['--train-examples', str(train_examples)])
         print('Training the model. This can take hours with a full chat export.', flush=True)

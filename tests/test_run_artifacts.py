@@ -9,7 +9,7 @@ from safetensors.torch import save_file
 
 import config
 from dataset_artifacts import file_digest
-from finetune import open_training_run
+from finetune import load_initial_adapter, open_training_run
 from run_artifacts import TRAINING_VERSION, require_training, write_json
 
 
@@ -18,10 +18,12 @@ class RunArtifactTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         work = Path(temporary.name)
+        self.root = work
         self.checkpoint = work / 'checkpoints/checkpoint-2'
         self.adapter = work / 'adapter'
         self.receipt = work / 'training.json'
-        self.config_patch = patch.multiple(config, CHECKPOINT_DIR=self.checkpoint.parent,
+        self.config_patch = patch.multiple(config, WORK_DIR=work, MODELS_DIR=work / 'models', RUN_NAME='larger',
+                                           CHECKPOINT_DIR=self.checkpoint.parent,
                                            TRAINING_RECEIPT=self.receipt, ADAPTER_DIR=self.adapter)
         self.config_patch.start()
         self.addCleanup(self.config_patch.stop)
@@ -91,3 +93,33 @@ class RunArtifactTests(unittest.TestCase):
         adapter_config.write_bytes(b'{"alpha": 2}')
         with self.assertRaisesRegex(ValueError, 'differs from its training receipt'):
             require_training(manifest)
+
+    def test_warm_start_uses_latest_complete_source_checkpoint_with_a_larger_cap(self):
+        source = self.root / 'outputs/runs/pilot'
+        checkpoint = source / 'checkpoints/checkpoint-2'
+        self.write_checkpoint(checkpoint, 2)
+        self.write_checkpoint(source / 'checkpoints/checkpoint-3', 3)
+        (source / 'checkpoints/checkpoint-3/optimizer.pt').unlink()
+        original = {
+            'dataset_id': 'first', 'base_sha256': 'base', 'lora': {'rank': 16}, 'prompt': {'version': 1},
+            'precision': 'fp16', 'train_examples': 16,
+        }
+        write_json(source / 'training.json', {'version': TRAINING_VERSION, 'recipe': original, 'status': 'training'})
+        larger = {**original, 'train_examples': 32}
+        with self.assertRaisesRegex(ValueError, 'same prepared dataset'):
+            load_initial_adapter('pilot', {**larger, 'dataset_id': 'other'})
+        self.assertTrue(torch.equal(load_initial_adapter('pilot', larger)['weight'], torch.zeros(1)))
+        self.assertEqual(larger['train_examples'], 32)
+        self.assertEqual(larger['warm_start']['snapshot'], 'checkpoint-2')
+        self.assertEqual(larger['warm_start']['adapter_sha256'], file_digest(checkpoint / 'adapter_model.safetensors'))
+
+    def test_warm_started_run_resumes_from_its_own_checkpoint_without_source(self):
+        self.write_checkpoint(self.checkpoint, 2)
+        recipe = {'dataset_id': 'first', 'precision': 'fp16', 'train_examples': 32}
+        saved = {**recipe, 'warm_start': {'run': 'pilot', 'snapshot': 'lora_adapter'}}
+        write_json(self.receipt, {'version': TRAINING_VERSION, 'recipe': saved, 'status': 'training'})
+        checkpoint, receipt = open_training_run(recipe, True)
+        self.assertEqual(Path(checkpoint), self.checkpoint)
+        self.assertEqual(receipt['recipe'], saved)
+        with self.assertRaisesRegex(ValueError, 'differ from the saved run'):
+            open_training_run({**recipe, 'train_examples': 48}, True)
