@@ -12,8 +12,7 @@ class Message:
     timestamp: datetime | None = None
 
 
-def parse_chat_history(path: Path) -> list[Message]:
-    """Parse an export, oldest first, keeping the written message bodies."""
+def resolve_export(path: Path) -> Path:
     if path.is_dir():
         exports = [
             file for file in path.rglob("*")
@@ -22,7 +21,12 @@ def parse_chat_history(path: Path) -> list[Message]:
         if len(exports) != 1:
             raise ValueError(f"{path}: expected one Signal JSONL file, found {len(exports)}. Pass the file directly.")
         path = exports[0]
+    return path.resolve(strict=True)
 
+
+def parse_chat_history(path: Path) -> list[Message]:
+    """Parse an export, oldest first, keeping the written message bodies."""
+    path = resolve_export(path)
     messages: list[Message] = []
     with path.open(encoding="utf-8-sig") as source:
         for line_number, line in enumerate(source, start=1):

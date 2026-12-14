@@ -46,7 +46,9 @@ CHECKPOINT_DIR = WORK_DIR / "outputs" / "checkpoints"
 DATA_DIR = WORK_DIR / "data"
 TRAIN_FILE = DATA_DIR / "train.jsonl"
 VAL_FILE = DATA_DIR / "val.jsonl"
+TEST_FILE = DATA_DIR / "test.jsonl"
 PARTICIPANTS_FILE = DATA_DIR / "participants.json"
+DATASET_MANIFEST = DATA_DIR / "manifest.json"
 
 MODELFILE = WORK_DIR / "Modelfile"
 
@@ -67,7 +69,9 @@ MIN_TARGET_CHARS = 1
 # Senders whose messages are never used as training targets (they still appear
 # as context). E.g. ["Me"] if the bot should never learn to imitate you.
 EXCLUDED_TARGET_SENDERS: list[str] = []
-VAL_FRACTION = 0.03
+VAL_FRACTION = 0.05
+TEST_FRACTION = 0.05
+VALIDATION_EXAMPLES = 512
 SEED = 42
 
 # --------------------------------------------------------------------------- #
