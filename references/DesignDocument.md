@@ -19,6 +19,18 @@ The pipeline uses the original Hugging Face model weights for training. The matc
 | [`src/export_to_ollama.py`](../src/export_to_ollama.py) | Loads the base model in fp16 on CPU, merges the adapter, saves safetensors and tokenizer files in `src/models/merged/`, and creates the Ollama model from `src/Modelfile`. The Modelfile uses the base Ollama template. `--skip-merge` reuses existing merged weights. |
 | [`src/chat.py`](../src/chat.py) | Reads participant metadata and sends generation requests to Ollama's `/api/chat` endpoint. |
 
+## Local data directory
+
+On Julian's machine, `$DATA` is set to `/home/julian-zim/Files/Data`, so the external CyberOgre data directory is `/home/julian-zim/Files/Data/CyberOgre`. The table shows paths relative to that directory.
+
+| Path | Observed contents or configured purpose |
+| --- | --- |
+| `Chat/` | Contains a local JSON file. |
+| `Chat/SignalExport/` | The destination configured in [`export-chats.sh`](../export-chats.sh). This directory was absent when the layout was checked. |
+| `models/base/` | Contains two safetensors files, model configuration, tokenizer files, and a `.cache/` directory. |
+
+The dataset builder takes the raw export path as a command-line argument. The Python pipeline resolves its working paths relative to `src/`. It writes datasets and participant metadata to `src/data/`, looks for its base weights in `src/models/base/`, and writes checkpoints to `src/outputs/checkpoints/`. Reusing the external weights requires configuring the Python pipeline to use the external `models/base/` directory.
+
 ## Export and dataset contract
 
 - The tracked parser is a stub. Implement `parse_chat_history(path)` for the export in use before running the dataset builder. Keep export-specific field mappings, sender normalization, and handling of system events, attachments, and multiline messages in the parser.
@@ -26,7 +38,7 @@ The pipeline uses the original Hugging Face model weights for training. The matc
 - Each JSONL row contains a `context` array of prior `{sender, text}` objects and a `response` object with the same fields. The builder uses up to 20 context messages by default and requires at least one. Excluded senders and targets shorter than the configured minimum are filtered as responses. Their messages can still appear in context.
 - Validation uses the tail of the generated sample list (3% by default, with a minimum of one row). The training rows are shuffled with the configured seed. Using a contiguous holdout reduces overlap across splits compared with randomly splitting neighboring samples. Adjacent samples at the split boundary can still share context.
 - `participants.json` is a sorted array of all parsed sender names. Training and inference both read it to build the system prompt. The CLI adds `USER_NAME` if it is missing.
-- [`export-chats.sh`](../export-chats.sh) is a machine-local Signal export helper. It activates a local virtual environment, uses the Snap Signal Desktop profile and a fixed chat selection, and writes under `$DATA`. It deletes exported stickers and media at the destination. Review those paths before running it.
+- The Signal export helper activates a local virtual environment, uses the Snap Signal Desktop profile and a fixed chat selection, and deletes exported stickers and media at the destination. Review the paths in the [local data directory](#local-data-directory) before running it.
 
 ## Prompt, training, and inference
 
