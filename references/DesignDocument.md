@@ -18,6 +18,7 @@ The pipeline uses the original Hugging Face model weights for training. The matc
 | [`src/finetune.py`](../src/finetune.py) | Trains the QLoRA adapter on CUDA, writes checkpoints to `outputs/checkpoints/`, and saves the adapter and tokenizer to `models/lora_adapter/`. `--resume` continues from the latest checkpoint. |
 | [`src/export_to_ollama.py`](../src/export_to_ollama.py) | Merges the adapter in fp16 on CPU or CUDA into `models/merged/`, converts and quantizes it with llama.cpp into `models/merged.gguf`, and registers it in Ollama using the baseline chat template. |
 | [`src/chat.py`](../src/chat.py) | Reads participant metadata and sends generation requests to Ollama's `/api/chat` endpoint. |
+| [`src/run_chat.py`](../src/run_chat.py) | Opens the registered Ollama model using its saved participants, or runs the missing preparation stages first. |
 
 ## Local data directory
 
@@ -51,7 +52,9 @@ The dataset builder takes the raw export path as a command-line argument. All Py
 
 ## Running and verifying changes
 
-On Julian's machine, activate `~/.venv/cyberogre`, which provides Python 3.14.4 and CUDA-enabled PyTorch. Follow the [README setup](../README.md#setup) for dependencies and Ollama. Set `USER_NAME` in `src/config.py` to the display name in the export. From the repository root, run:
+On Julian's machine, activate `~/.venv/cyberogre`, which provides Python 3.14.4 and CUDA-enabled PyTorch. Follow the [README setup](../README.md#setup) for dependencies and Ollama. Use `python src/run_chat.py` from the repository root for the automatic workflow. It uses the configured working directory, keeps the matching participant list with the model, and reuses an existing dataset and adapter. It resumes a checkpoint when it reuses the dataset and still needs an adapter.
+
+For the manual workflow, set `USER_NAME` in `src/config.py` to the display name in the export and run:
 
 ```bash
 python src/fetch_model.py

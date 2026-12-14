@@ -77,6 +77,15 @@ def create_ollama_model(name: str) -> None:
     print(f"Done. Try it:  ollama run {name}  or  python src/chat.py --model {name}")
 
 
+def llama_cpp_tools(directory: Path) -> tuple[Path, Path]:
+    directory = directory.expanduser().resolve()
+    converter = directory / "convert_hf_to_gguf.py"
+    quantizer = directory / "build" / "bin" / "llama-quantize"
+    if not converter.is_file() or not quantizer.is_file():
+        raise FileNotFoundError(f"Set up the llama.cpp converter and quantizer in {directory}.")
+    return converter, quantizer
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--skip-merge", action="store_true", help="reuse an existing merged model")
@@ -91,11 +100,10 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    llama_cpp = args.llama_cpp_dir.expanduser().resolve()
-    converter = llama_cpp / "convert_hf_to_gguf.py"
-    quantizer = llama_cpp / "build" / "bin" / "llama-quantize"
-    if not converter.is_file() or not quantizer.is_file():
-        parser.error(f"Set up the llama.cpp converter and quantizer in {llama_cpp}, or pass --llama-cpp-dir.")
+    try:
+        converter, quantizer = llama_cpp_tools(args.llama_cpp_dir)
+    except FileNotFoundError as error:
+        parser.error(f"{error} Use --llama-cpp-dir to specify another location.")
     if args.skip_merge and not (config.MERGED_MODEL_DIR / "config.json").is_file():
         parser.error(f"No merged model found in {config.MERGED_MODEL_DIR}. Run without --skip-merge first.")
 

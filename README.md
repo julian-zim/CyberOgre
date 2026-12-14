@@ -17,9 +17,17 @@ The export step also uses the [llama.cpp converter and quantizer](references/Des
 
 ## Usage
 
-1. Set `USER_NAME` in `src/config.py` to your own name as it appears in the export.
-2. Use a Signal JSON Lines export with consistent sender names. You can pass the export file directly or pass a directory containing a single export.
-3. Run these commands from the repository root:
+Run the launcher from the repository root with the CyberOgre environment active:
+
+```bash
+python src/run_chat.py
+```
+
+If `friends-bot` is registered, the launcher opens chat using its saved participant list. Otherwise it builds any missing dataset from `Chat/` in the working directory, fetches any missing base models, trains or resumes the adapter as needed, and exports it to Ollama. A first training run on a full export can take hours.
+
+Pass a Signal JSON Lines file or directory as the first argument to use it when the dataset is missing. The launcher uses `USER_NAME` when it appears in the participant list and selects the first saved participant otherwise. Use `--user-name "Display Name"` to choose another participant. The launcher uses CUDA for the merge by default. Pass `--merge-device cpu` to merge in system RAM.
+
+### Manual workflow
 
 ```bash
 python src/fetch_model.py        # add --skip-hf if the base weights are already present

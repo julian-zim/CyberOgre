@@ -7,7 +7,8 @@ MAX_BOT_TURNS friend messages, stopping early when it predicts you'd speak next.
   /reset                     clear the conversation
   /quit                      exit
 
-Usage:  python chat.py [--model friends-bot]   (use --model qwen2.5:3b to compare with the baseline)
+Usage:  python chat.py [--model friends-bot] [--user-name NAME]
+        Use --model qwen2.5:3b to compare with the baseline.
 """
 import argparse
 import json
@@ -30,10 +31,10 @@ def generate(model: str, history: list[dict], participants: list[str]) -> str:
     return resp.json()["message"]["content"]
 
 
-def friends_turn(model: str, history: list[dict], participants: list[str]) -> None:
+def friends_turn(model: str, history: list[dict], participants: list[str], user_name: str = config.USER_NAME) -> None:
     for _ in range(config.MAX_BOT_TURNS):
         sender, text = parse_reply(generate(model, history, participants), participants)
-        if sender is None or sender == config.USER_NAME or not text:
+        if sender is None or sender == user_name or not text:
             return   # model thinks it's your turn (or produced garbage)
         print(f"{sender}: {text}")
         history.append({"sender": sender, "text": text})
@@ -42,18 +43,19 @@ def friends_turn(model: str, history: list[dict], participants: list[str]) -> No
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", default=config.OLLAMA_FINETUNED_MODEL)
+    parser.add_argument("--user-name", default=config.USER_NAME, help="participant to play in the chat")
     args = parser.parse_args()
 
     participants = json.loads(config.PARTICIPANTS_FILE.read_text(encoding="utf-8"))
-    if config.USER_NAME not in participants:
-        participants.append(config.USER_NAME)
-    print(f"Chatting with {', '.join(p for p in participants if p != config.USER_NAME)} "
-          f"as {config.USER_NAME}. /quit to exit.\n")
+    if args.user_name not in participants:
+        participants.append(args.user_name)
+    print(f"Chatting with {', '.join(p for p in participants if p != args.user_name)} "
+          f"as {args.user_name}. /quit to exit.\n")
 
     history: list[dict] = []
     while True:
         try:
-            line = input(f"{config.USER_NAME}: ").strip()
+            line = input(f"{args.user_name}: ").strip()
         except (EOFError, KeyboardInterrupt):
             print()
             break
@@ -64,8 +66,8 @@ def main() -> None:
             print("-- conversation cleared --")
             continue
         if line:
-            history.append({"sender": config.USER_NAME, "text": line})
-        friends_turn(args.model, history, participants)
+            history.append({"sender": args.user_name, "text": line})
+        friends_turn(args.model, history, participants, args.user_name)
 
 
 if __name__ == "__main__":
