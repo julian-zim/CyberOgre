@@ -67,7 +67,7 @@ Training evaluates a fixed sample of up to 512 validation examples every 500 opt
 
 Use `CYBEROGRE_RUN=pilot-lr2 python src/finetune.py --max-steps 300 --learning-rate 0.0002` for a named, bounded run. A second run name keeps the candidate adapters and checkpoints separate while both runs use the same prepared data.
 
-The [Signal export script](scripts/export-chats.sh) lives in `scripts/` and the [obfuscation tool](src/preprocessing/obfuscate_export.py) lives in `src/preprocessing/`. A personal `scripts/chat.sh` shortcut can keep the run, export path, and sender name in one place. Git ignores that local file.
+The [Signal export script](scripts/export-chats.sh) lives in `scripts/` and the [obfuscation tool](src/preprocessing/obfuscate_export.py) lives in `src/preprocessing/`. A personal `scripts/run_chat.sh` shortcut can keep the run, export path, and sender name in one place. Git ignores that local file.
 
 ### Build a Windows and Linux bundle
 

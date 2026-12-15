@@ -12,7 +12,7 @@ __pycache__/
 /src/tools/llama.cpp/
 
 # Local chat launcher settings
-/scripts/chat.sh
+/scripts/run_chat.sh
 
 # IDE
 .idea
