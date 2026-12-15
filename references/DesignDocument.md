@@ -41,7 +41,7 @@ When `CYBEROGRE_RUN` is unset, empty, or `unnamed`, the run uses `models/runs/un
 
 Set `CYBEROGRE_RUN` to a name such as `pilot-lr2` to share `data/`, the base model, and the tools while isolating the run artifacts. Its checkpoints and training receipt go in `outputs/runs/pilot-lr2/`, its weights and Modelfile go in `models/runs/pilot-lr2/`, and its default Ollama name is `friends-bot-pilot-lr2`.
 
-`CYBEROGRE_DATASET=real` selects `data/real/` for the splits, roster, manifest, cache, and dataset lock. An unset or empty name continues to use `data/` directly. Dataset names use lowercase letters, digits, or hyphens, start with a letter or digit, and contain at most 63 characters. `raw` and `cache` are reserved for the default dataset's directories.
+`CYBEROGRE_DATASET=real` selects `data/real/` for the splits, roster, manifest, cache, and dataset lock. An unset or empty name continues to use `data/` directly. Dataset names use lowercase letters, digits, hyphens, or underscores, start with a letter or digit, and contain at most 63 characters. `raw` and `cache` are reserved for the default dataset's directories.
 
 Dataset and run names are independent. Base weights and tools are shared within the home. Use distinct run names for datasets that need separate adapters, checkpoints, and Ollama tags. Receipts match datasets by their content fingerprint, which stays valid when prepared files are moved together into a named folder. Rebuilding replaces the prepared files for the selected dataset. Without an explicit input path, the dataset builder and launcher look for exactly one export in the selected dataset's `raw/` directory. Pass multiple exports of the same chat to build one deduplicated dataset.
 

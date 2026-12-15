@@ -89,7 +89,7 @@ class DatasetTests(unittest.TestCase):
     def test_cli_builds_separate_named_datasets_alongside_the_default(self):
         ids = set()
         data = self.root / 'data'
-        for dataset, sender in (('', 'Default'), ('real', 'Real'), ('obfuscated', 'Masked')):
+        for dataset, sender in (('', 'Default'), ('real', 'Real'), ('obfuscated_100', 'Masked')):
             directory = data / dataset
             raw = directory / 'raw'
             raw.mkdir(parents=True, exist_ok=True)

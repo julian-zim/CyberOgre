@@ -63,8 +63,9 @@ OLLAMA_FINETUNED_MODEL = f"friends-bot-{RUN_NAME}" if RUN_NAME else "friends-bot
 
 DATA_ROOT = WORK_DIR / "data"
 DATASET_NAME = os.environ.get("CYBEROGRE_DATASET", "")
-if DATASET_NAME and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", DATASET_NAME):
-    raise SystemExit("CYBEROGRE_DATASET must contain lowercase letters, digits, or hyphens and start with a letter or digit.")
+if DATASET_NAME and not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", DATASET_NAME):
+    raise SystemExit("CYBEROGRE_DATASET must use lowercase letters, digits, hyphens, or underscores "
+                     "and start with a letter or digit.")
 if DATASET_NAME in {"raw", "cache"}:
     raise SystemExit("CYBEROGRE_DATASET names 'raw' and 'cache' are reserved.")
 DATA_DIR = DATA_ROOT / DATASET_NAME
