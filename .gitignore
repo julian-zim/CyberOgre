@@ -7,6 +7,7 @@ __pycache__/
 /src/data/
 /src/models/
 /src/outputs/
+/src/build/
 /src/Modelfile
 /src/tools/llama.cpp/
 

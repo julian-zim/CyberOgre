@@ -45,6 +45,16 @@ Training evaluates a fixed sample of up to 512 validation examples every 500 opt
 
 Use `CYBEROGRE_RUN=pilot-lr2 python src/finetune.py --max-steps 300 --learning-rate 0.0002` for a named, bounded run. A second run name keeps the candidate adapters and checkpoints separate while both runs use the same prepared data.
 
+### Build a Windows bundle
+
+After exporting a run, select it and create a local bundle.
+
+```bash
+CYBEROGRE_RUN=5ktest python src/build_share.py
+```
+
+The script writes `build/` in the CyberOgre data directory. On Windows, install and start Ollama, then double-click `run-chat.bat` inside the bundle.
+
 ## Privacy
 
 Keep chat exports and generated artifacts local. The pipeline uses `CYBEROGRE_HOME` when set, then `$DATA/CyberOgre` when `DATA` is set, then an existing `~/Files/Data/CyberOgre` directory. It falls back to `src/` on machines without any of those locations configured. Git ignores generated artifacts in the repository fallback.

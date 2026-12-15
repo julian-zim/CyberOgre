@@ -115,6 +115,8 @@ The default `--merge-device chunked` reads Safetensors lazily and writes one FP1
 
 `--skip-merge` reconverts existing merged weights with a matching export receipt. An interrupted merge needs the normal export command so it can regenerate the shards from the saved adapter. `--model NAME` selects the Ollama registration name for a separate export test.
 
+After exporting a Qwen2.5 3B run, `python src/build_share.py` creates `build/` in the configured CyberOgre data directory. It copies the GGUF and its relative-path Modelfile, writes a Windows batch launcher, and includes the base model's redistribution license and notice. Building downloads only the public license. The launcher imports and runs the model using local Ollama. An existing `build/` is preserved.
+
 ## Private and generated files
 
 Keep raw exports, generated datasets and participant metadata, model weights, adapters, and checkpoints local. Fine-tuned weights can retain private chat content. Git ignores the generated directories and Modelfile in the repository fallback. Inspect the staged diff before committing, including any logs and examples.
