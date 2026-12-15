@@ -1,4 +1,4 @@
-"""Package a finished Qwen2.5-3B export for Windows and Linux."""
+"""Package a finished Qwen2.5-3B export for Windows and Linux under build/<run>."""
 import argparse
 import shlex
 import shutil
@@ -39,7 +39,7 @@ exec ollama run {model}
 
 def build_share(destination: Path) -> None:
     if destination.exists() or destination.is_symlink():
-        raise FileExistsError(f"{destination} already exists. Move it before building another bundle.")
+        raise FileExistsError(f"{destination} already exists. Move it before rebuilding this run.")
     if not config.EXPORT_RECEIPT.is_file():
         raise ValueError("Export the selected run to Ollama before building a share folder.")
     receipt = read_json(config.EXPORT_RECEIPT)
@@ -76,6 +76,7 @@ popd
 pause
 exit /b 1
 """
+    destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".build-", dir=destination.parent) as directory:
         stage = Path(directory) / "build"
         stage.mkdir(mode=0o700)
@@ -94,9 +95,9 @@ exit /b 1
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
-    destination = config.WORK_DIR / "build"
+    destination = config.RUN_BUILD_DIR
     try:
-        with artifact_lock(config.RUN_OUTPUT_DIR / ".lock", shared=True):
+        with artifact_lock(config.RUN_OUTPUT_DIR / ".lock"):
             build_share(destination)
     except (OSError, ValueError) as error:
         parser.error(str(error))

@@ -19,6 +19,7 @@ class LauncherTests(unittest.TestCase):
         self.root = Path(temporary.name)
         self.patch = patch.multiple(
             config, WORK_DIR=self.root, DATASET_NAME='', DATASET_MANIFEST=self.root / 'data/manifest.json',
+            RUN_BUILD_DIR=self.root / 'build/pilot',
             RAW_DATA_DIR=self.root / 'data/raw',
             TRAIN_FILE=self.root / 'data/train.jsonl', ADAPTER_DIR=self.root / 'models/adapter',
             PARTICIPANTS_FILE=self.root / 'data/participants.json',
@@ -110,6 +111,7 @@ class LauncherTests(unittest.TestCase):
     def test_share_step_runs_after_export_before_chat_and_keeps_existing_build(self):
         config.PARTICIPANTS_FILE.parent.mkdir()
         config.PARTICIPANTS_FILE.write_text('["Me"]', encoding='utf-8')
+        (self.root / 'build/other-run').mkdir(parents=True)
         with (
             patch('run_chat.OllamaClient') as client,
             patch('run_chat.llama_cpp_tools'),
@@ -119,7 +121,7 @@ class LauncherTests(unittest.TestCase):
         ):
             client.return_value.models.return_value = {config.OLLAMA_BASE_MODEL: {}}
             for flags, build_stage in [([], []), (['--build-share'], [call('build_share.py')]), (['--build-share'], [])]:
-                with self.subTest(flags=flags, build_exists=(self.root / 'build').is_dir()):
+                with self.subTest(flags=flags, build_exists=config.RUN_BUILD_DIR.is_dir()):
                     with patch('sys.argv', ['run_chat.py', *flags]):
                         main()
                     self.assertEqual(stage.call_args_list, [
@@ -128,7 +130,7 @@ class LauncherTests(unittest.TestCase):
                     ])
                     stage.reset_mock()
                     if build_stage:
-                        (self.root / 'build').mkdir()
+                        config.RUN_BUILD_DIR.mkdir()
 
     def test_registered_model_checks_requested_cap_against_its_training_receipt(self):
         config.PARTICIPANTS_FILE.parent.mkdir()

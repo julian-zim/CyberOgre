@@ -127,9 +127,9 @@ The default `--merge-device chunked` reads Safetensors lazily and writes one FP1
 
 `--skip-merge` reconverts existing merged weights with a matching export receipt. An interrupted merge needs the normal export command so it can regenerate the shards from the saved adapter. `--model NAME` selects the Ollama registration name for a separate export test.
 
-After exporting a Qwen2.5 3B run, `python src/build_share.py` creates `build/` in the configured CyberOgre data directory. It copies one GGUF and its relative-path Modelfile, writes launchers for Windows (`run-chat.bat`) and Linux (`run-chat.sh`), and includes the base model's redistribution license and notice. Building downloads only the public license. Both launchers import and run the same model using local Ollama. An existing `build/` is preserved.
+After exporting a Qwen2.5 3B run, `python src/build_share.py` creates `build/<run>/` in the configured CyberOgre data directory. `CYBEROGRE_RUN` selects the exported model and its bundle folder. The default destination is `build/unnamed/`. The builder copies one GGUF and its relative-path Modelfile, writes launchers for Windows (`run-chat.bat`) and Linux (`run-chat.sh`), and includes the base model's redistribution license and notice. Building downloads only the public license. Both launchers import and run the same model using local Ollama. Existing bundles are preserved, including bundles previously written directly under `build/`.
 
-`run_chat.py --build-share` invokes the same builder after preparing a new export or validating an existing registration and before opening chat. The local shell shortcut enables it. The launcher skips packaging when `build/` already exists. Move the folder before bundling another run.
+`run_chat.py --build-share` invokes the same builder after preparing a new export or validating an existing registration and before opening chat. The local shell shortcut enables it. The launcher skips packaging when the selected run's bundle already exists.
 
 ## Private and generated files
 

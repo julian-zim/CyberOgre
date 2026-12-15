@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from io import BytesIO
@@ -81,3 +82,34 @@ class ShareBuildTests(unittest.TestCase):
                 build_share(self.destination)
         self.assertEqual(marker.read_text(), "keep")
         request.assert_not_called()
+
+    def test_cli_builds_separate_bundles_for_named_and_unnamed_runs(self):
+        home = self.destination.parent
+        self.destination.mkdir()
+        legacy_model = self.destination / "merged.gguf"
+        legacy_model.write_bytes(b"GGUF legacy")
+        command = [sys.executable, "-B", "-c", """
+from io import BytesIO
+from unittest.mock import patch
+
+from build_share import main
+
+with patch('build_share.urlopen', return_value=BytesIO(b'Qwen RESEARCH LICENSE AGREEMENT\\nTest fixture.')):
+    main()
+"""]
+        for run in ("real-5k", "obfuscated-5k", ""):
+            folder = run or "unnamed"
+            model_dir = home / "models" / "runs" / folder
+            model_dir.mkdir(parents=True)
+            weights = f"GGUF {folder}".encode("ascii")
+            (model_dir / "merged.gguf").write_bytes(weights)
+            (model_dir / "Modelfile").write_bytes(self.modelfile.read_bytes())
+            receipt = home / "outputs" / "runs" / folder / "export.json"
+            write_json(receipt, {"version": EXPORT_VERSION, "status": "complete", "base_model": BASE_MODEL})
+            env = dict(os.environ, CYBEROGRE_HOME=str(home), CYBEROGRE_RUN=run, PYTHONPATH=str(config.ROOT))
+            subprocess.run(command, env=env, check=True, capture_output=True, text=True)
+            bundle = self.destination / folder
+            self.assertEqual((bundle / "merged.gguf").read_bytes(), weights)
+            model_name = f"friends-bot-{run}" if run else "friends-bot"
+            self.assertIn(f"exec ollama run {model_name}\n", (bundle / "run-chat.sh").read_text())
+        self.assertEqual(legacy_model.read_bytes(), b"GGUF legacy")

@@ -165,9 +165,9 @@ def main() -> None:
                                      'Select a new CYBEROGRE_RUN to train with a cap.')
                 verify_training_cap(receipt, args.train_examples)
         if args.build_share:
-            destination = config.WORK_DIR / 'build'
+            destination = config.RUN_BUILD_DIR
             if destination.exists() or destination.is_symlink():
-                print(f'Keeping existing bundle at {destination}. Move it to build the selected run.', flush=True)
+                print(f'Keeping existing bundle at {destination}. Move it to rebuild this run.', flush=True)
             else:
                 run_stage('build_share.py')
         chat_args = ['--user-name', user]

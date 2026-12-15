@@ -53,6 +53,7 @@ def run_directories(name: str) -> tuple[Path, Path]:
 
 
 RUN_MODELS_DIR, RUN_OUTPUT_DIR = run_directories(RUN_NAME)
+RUN_BUILD_DIR = WORK_DIR / "build" / (RUN_NAME or UNNAMED_RUN)
 ADAPTER_DIR = RUN_MODELS_DIR / "lora_adapter"
 MERGED_MODEL_DIR = RUN_MODELS_DIR / "merged"
 GGUF_FILE = RUN_MODELS_DIR / "merged.gguf"

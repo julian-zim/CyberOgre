@@ -71,7 +71,7 @@ The [Signal export script](scripts/export-chats.sh) lives in `scripts/` and the 
 
 ### Build a Windows and Linux bundle
 
-Use `python src/run_chat.py --build-share` to build a local bundle after export and before opening chat. The local shell shortcut enables this step. The launcher can also bundle a previously exported run. It keeps an existing `build/` and opens chat. Move that folder before bundling a different run.
+Use `python src/run_chat.py --build-share` to build a local bundle after export and before opening chat. The local shell shortcut enables this step. Each run has its own `build/<run>/` folder. If that run's bundle already exists, the launcher keeps it and opens chat. Move the run's bundle folder if you want to rebuild it.
 
 To bundle an exported run separately, select the same `CYBEROGRE_RUN` you used for export.
 
@@ -79,7 +79,7 @@ To bundle an exported run separately, select the same `CYBEROGRE_RUN` you used f
 CYBEROGRE_RUN=5ktest python src/build_share.py
 ```
 
-The script writes one `build/` folder with both launchers and a shared GGUF and Modelfile. Install and start Ollama, then double-click `run-chat.bat` on Windows or run `sh run-chat.sh` from the bundle folder on Linux.
+This example writes `build/5ktest/` in the CyberOgre data directory. With no run name, the destination is `build/unnamed/`. Each bundle includes both launchers, a GGUF, and a Modelfile. Install and start Ollama, then double-click `run-chat.bat` on Windows or run `sh run-chat.sh` from the bundle folder on Linux.
 
 ## Privacy
 
