@@ -1,10 +1,9 @@
 """Merge the LoRA adapter into the base model and register it with Ollama.
 
 Steps:
-  1. Load the base model in fp16 on CPU or CUDA, apply LoRA, and merge.
-  2. Save merged weights as sharded safetensors.
-  3. Convert and quantize the merged model to GGUF with llama.cpp.
-  4. Register the GGUF using the Ollama base model's chat template.
+  1. Apply LoRA and write merged FP16 Safetensors.
+  2. Convert and quantize the merged model to GGUF with llama.cpp.
+  3. Register the GGUF using the Ollama base model's chat template.
 """
 import argparse
 import subprocess
@@ -19,6 +18,12 @@ from run_artifacts import EXPORT_VERSION, model_fingerprint, read_json, require_
 
 
 def merge(device: str) -> None:
+    if device == "chunked":
+        from merge_shards import merge_in_chunks
+
+        merge_in_chunks(config.BASE_MODEL_DIR, config.ADAPTER_DIR, config.MERGED_MODEL_DIR)
+        print(f"Merged model saved to {config.MERGED_MODEL_DIR}", flush=True)
+        return
     import torch
     from peft import PeftModel
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -144,8 +149,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--skip-merge", action="store_true", help="reuse an existing merged model")
     parser.add_argument(
-        "--merge-device", choices=("cpu", "cuda"), default="cpu",
-        help="use CUDA to reduce system RAM use during the merge",
+        "--merge-device", choices=config.MERGE_MODES, default="chunked",
+        help="merge in CPU chunks (default) or load the whole model on cpu or cuda",
     )
     parser.add_argument("--model", default=config.OLLAMA_FINETUNED_MODEL, help="Ollama model name to create")
     parser.add_argument(

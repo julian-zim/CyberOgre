@@ -114,7 +114,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('export', nargs='?', type=Path, help='Signal JSONL export for a new dataset')
     parser.add_argument('--aliases', type=Path, help='local JSON file of canonical participant names')
-    parser.add_argument('--merge-device', choices=('cpu', 'cuda'), default='cuda', help='device used when exporting')
+    parser.add_argument('--merge-device', choices=config.MERGE_MODES, default='chunked',
+                        help='merge in CPU chunks (default) or load the whole model on cpu or cuda')
     parser.add_argument('--user-name', help='participant to play in the chat')
     parser.add_argument('--train-examples', type=int, help='cap the number of examples in the training sample')
     parser.add_argument('--constrain-speaker', action='store_true', help='choose the next speaker before generating the reply')

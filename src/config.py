@@ -60,6 +60,7 @@ PARTICIPANTS_FILE = DATA_DIR / "participants.json"
 DATASET_MANIFEST = DATA_DIR / "manifest.json"
 
 MODELFILE = RUN_MODELS_DIR / "Modelfile"
+MERGE_MODES = ("chunked", "cpu", "cuda")
 
 # --------------------------------------------------------------------------- #
 # Dataset construction

@@ -40,8 +40,8 @@ Hold the data, seed, batch settings, and optimizer steps fixed and change one se
 ```bash
 CYBEROGRE_RUN=pilot-lr2 python src/finetune.py --learning-rate 0.0002 --max-steps 300 --train-examples 16000 --eval-steps 100
 CYBEROGRE_RUN=pilot-lr1 python src/finetune.py --learning-rate 0.0001 --max-steps 300 --train-examples 16000 --eval-steps 100
-CYBEROGRE_RUN=pilot-lr2 python src/export_to_ollama.py --merge-device cuda
-CYBEROGRE_RUN=pilot-lr1 python src/export_to_ollama.py --merge-device cuda
+CYBEROGRE_RUN=pilot-lr2 python src/export_to_ollama.py
+CYBEROGRE_RUN=pilot-lr1 python src/export_to_ollama.py
 python src/evaluate.py --limit 128 --report-name learning-rate --model qwen2.5:3b --model friends-bot-pilot-lr2 --model friends-bot-pilot-lr1
 ```
 
@@ -68,7 +68,7 @@ Choose a fresh run and omit the pilot limits. The example uses the existing lear
 
 ```bash
 CYBEROGRE_RUN=release python src/finetune.py --learning-rate 0.0002
-CYBEROGRE_RUN=release python src/export_to_ollama.py --merge-device cuda
+CYBEROGRE_RUN=release python src/export_to_ollama.py
 CYBEROGRE_RUN=release python src/evaluate.py --split test --limit 512 --model qwen2.5:3b --model friends-bot-release
 CYBEROGRE_RUN=release python src/run_chat.py
 ```

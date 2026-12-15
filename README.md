@@ -25,7 +25,7 @@ python src/run_chat.py
 
 If `friends-bot` is registered, the launcher opens chat using its saved participant list. Otherwise it builds any missing dataset from `Chat/` in the working directory, fetches any missing base models, trains or resumes the adapter as needed, and exports it to Ollama. A first training run on a full export can take hours.
 
-Pass a Signal JSON Lines file or directory as the first argument to use it when the dataset is missing. The launcher uses `USER_NAME` when it appears in the participant list and selects the first saved participant otherwise. Use `--user-name "Display Name"` to choose another participant. The launcher uses CUDA for the merge by default. Pass `--merge-device cpu` to merge in system RAM.
+Pass a Signal JSON Lines file or directory as the first argument to use it when the dataset is missing. The launcher uses `USER_NAME` when it appears in the participant list and selects the first saved participant otherwise. Use `--user-name "Display Name"` to choose another participant. Export defaults to merging and writing weights in chunks to reduce peak RAM. Pass `--merge-device cpu` or `--merge-device cuda` for the whole-model PEFT merge.
 
 When opening a prepared model, the launcher checks its dataset and Ollama receipts. Supplying a different export to a workspace that already contains training artifacts produces an error before training. Use a separate `CYBEROGRE_HOME` for a different dataset and a separate `CYBEROGRE_RUN` for another experiment on the same dataset.
 
@@ -37,7 +37,7 @@ Use `CYBEROGRE_RUN=first-real python src/run_chat.py /path/to/export --user-name
 python src/fetch_model.py        # add --skip-hf if the base weights are already present
 python src/build_dataset.py /path/to/export
 python src/finetune.py          # add --resume to continue from a checkpoint
-python src/export_to_ollama.py   # add --merge-device cuda when system RAM is tight
+python src/export_to_ollama.py   # chunked merge, GGUF conversion, and Ollama registration
 python src/chat.py              # add --model qwen2.5:3b for the untuned baseline
 ```
 
