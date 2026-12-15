@@ -11,6 +11,9 @@ __pycache__/
 /src/Modelfile
 /src/tools/llama.cpp/
 
+# Local chat launcher settings
+/scripts/chat.sh
+
 # IDE
 .idea
 .vscode
