@@ -30,7 +30,7 @@ On Julian's machine, the external data directory is `/home/julian-zim/Files/Data
 
 | Path relative to `$DATA/CyberOgre` | Purpose |
 | --- | --- |
-| `data/raw/` | Input exports. The launcher searches here when preparing a dataset and no export path is supplied. |
+| `data/raw/` | Input exports for the default dataset. The dataset builder and launcher search here when they need to prepare the default dataset and no export path is supplied. |
 | `data/raw/data_obfuscated.json` | Full obfuscated Signal export in JSON Lines format. |
 | `data/raw/SignalExport/` | Destination configured in [`scripts/export-chats.sh`](../scripts/export-chats.sh). |
 | `models/base/` | Shared, original Qwen2.5 3B Instruct weights from Hugging Face. It contains two Safetensors shards, the model config, and the tokenizer. Training and export both read from it. |
@@ -43,7 +43,7 @@ Set `CYBEROGRE_RUN` to a name such as `pilot-lr2` to share `data/`, the base mod
 
 `CYBEROGRE_DATASET=real` selects `data/real/` for the splits, roster, manifest, cache, and dataset lock. An unset or empty name continues to use `data/` directly. Dataset names use lowercase letters, digits, or hyphens, start with a letter or digit, and contain at most 63 characters. `raw` and `cache` are reserved for the default dataset's directories.
 
-Dataset and run names are independent. Base weights and tools are shared within the home. Use distinct run names for datasets that need separate adapters, checkpoints, and Ollama tags. Receipts match datasets by their content fingerprint, which stays valid when prepared files are moved together into a named folder. Rebuilding replaces the prepared files for the selected dataset. Raw exports can be read by explicit path or placed in `raw/` under the selected dataset for launcher discovery. Pass multiple exports of the same chat to build one deduplicated dataset.
+Dataset and run names are independent. Base weights and tools are shared within the home. Use distinct run names for datasets that need separate adapters, checkpoints, and Ollama tags. Receipts match datasets by their content fingerprint, which stays valid when prepared files are moved together into a named folder. Rebuilding replaces the prepared files for the selected dataset. Without an explicit input path, the dataset builder and launcher look for exactly one export in the selected dataset's `raw/` directory. Pass multiple exports of the same chat to build one deduplicated dataset.
 
 For a workspace using the older layout, run `python src/migrate_unnamed_run.py` once. It moves the old default artifacts into `runs/unnamed/` and updates the saved best-checkpoint paths.
 
@@ -97,7 +97,7 @@ For the manual workflow, set `USER_NAME` in `src/config.py` to the display name 
 
 ```bash
 python src/fetch_model.py
-python src/build_dataset.py /path/to/export
+python src/build_dataset.py  # reads the single export in the selected dataset's raw/ folder
 python src/finetune.py
 python src/export_to_ollama.py
 python src/build_share.py  # optional Windows and Linux bundle for a Qwen2.5 3B export

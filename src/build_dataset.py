@@ -170,12 +170,15 @@ def build_dataset(paths: list[Path], aliases: dict[str, str], user_name: str | N
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('inputs', nargs='+', type=Path, help='Signal export files for the same group')
+    parser.add_argument('inputs', nargs='*', type=Path,
+                        help=f'Signal exports for the same group (default: one export in {config.RAW_DATA_DIR})')
     parser.add_argument('--aliases', type=Path, help='local JSON mapping from exported names to canonical names')
     parser.add_argument('--user-name', help='the participant who will play their own role in chat')
     args = parser.parse_args()
+    if not args.inputs and not config.RAW_DATA_DIR.is_dir():
+        parser.error(f'Put one Signal export in {config.RAW_DATA_DIR} or pass its path.')
     try:
-        manifest = build_dataset(args.inputs, load_aliases(args.aliases), args.user_name)
+        manifest = build_dataset(args.inputs or [config.RAW_DATA_DIR], load_aliases(args.aliases), args.user_name)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     for split, stats in manifest['splits'].items():

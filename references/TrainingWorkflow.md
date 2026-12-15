@@ -4,12 +4,12 @@ The workflow compares candidates on the same prepared data before training a fin
 
 ## Prepare one dataset
 
-Activate `~/.venv/cyberogre`, start local Ollama, and make sure the shared base models and llama.cpp tools are available. From the repository root, pass the exact file you intend to use.
+Activate `~/.venv/cyberogre`, start local Ollama, and make sure the shared base models and llama.cpp tools are available. Place a single export in `data/real/raw/` under the CyberOgre home, or pass its path explicitly.
 
 ```bash
 source ~/.venv/cyberogre/bin/activate
 export CYBEROGRE_DATASET=real
-python src/build_dataset.py /local/path/signal-export.jsonl --user-name Me
+python src/build_dataset.py --user-name Me
 ```
 
 Replace `Me` with the name that identifies you in the export. For renamed participants, pass `--aliases /local/path/aliases.json`. This file maps each exported name directly to its canonical name, for example `{"Alice Old": "Alice"}`. Keep one canonical name per participant. Multiple input files should describe the same group. The builder keeps short replies, removes overlapping copies across exports, and keeps each complete session in a single chronological partition.

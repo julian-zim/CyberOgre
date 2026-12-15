@@ -33,24 +33,24 @@ The default run stores its model under `models/runs/unnamed/` and its checkpoint
 
 ### Named datasets
 
-Select a dataset with `CYBEROGRE_DATASET`. Both datasets below live in the same CyberOgre home and share the base model and tools.
+Select a dataset with `CYBEROGRE_DATASET`. Put one export in `data/real/raw/` and one in `data/obfuscated/raw/` under the same CyberOgre home. Both datasets share the base model and tools.
 
 ```bash
-CYBEROGRE_DATASET=real python src/build_dataset.py /path/to/real.jsonl
-CYBEROGRE_DATASET=obfuscated python src/build_dataset.py /path/to/obfuscated.jsonl
+CYBEROGRE_DATASET=real python src/build_dataset.py
+CYBEROGRE_DATASET=obfuscated python src/build_dataset.py
 CYBEROGRE_DATASET=real CYBEROGRE_RUN=real-5k python src/run_chat.py --user-name Me --train-examples 5000
 ```
 
 Each name gets its own splits, manifest, and participant roster in `data/<name>/`. Replace `Me` with your name in the selected export. Use the same `CYBEROGRE_DATASET` for training, resuming, chat, and evaluation. Use distinct run names across datasets so their adapters and Ollama tags stay separate. An unset or empty dataset name selects the existing files directly under `data/`.
 
-Raw exports can be passed by path. If you omit the export argument when preparing a dataset with `run_chat.py`, place one export in `data/<name>/raw/` or in `data/raw/` for the default dataset. To combine exports of the same chat, pass their paths together to `build_dataset.py`. It deduplicates overlapping messages. In your local shell shortcut, set `dataset_name` and point `export_file` to the intended input, or use a prepared dataset.
+Both `build_dataset.py` and `run_chat.py` look for one `.json` or `.jsonl` export in `data/<name>/raw/` when they need input and you omit the path. For the default dataset, they look in `data/raw/`. Pass a path if the export is elsewhere or that folder contains multiple exports. To combine exports of the same chat, pass their paths together to `build_dataset.py`. It deduplicates overlapping messages. In your local shell shortcut, set `dataset_name` and point `export_file` to the intended input, or use a prepared dataset.
 
 ### Manual workflow
 
 ```bash
 export CYBEROGRE_DATASET=real    # optional, selects data/real/
 python src/fetch_model.py        # add --skip-hf if the base weights are already present
-python src/build_dataset.py /path/to/export
+python src/build_dataset.py     # reads the single export in the selected dataset's raw/ folder
 python src/finetune.py          # add --resume to continue from a checkpoint
 python src/export_to_ollama.py   # chunked merge, GGUF conversion, and Ollama registration
 python src/build_share.py       # optional Windows and Linux bundle for a Qwen2.5 3B export
