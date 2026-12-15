@@ -79,7 +79,9 @@ To bundle an exported run separately, select the same `CYBEROGRE_RUN` you used f
 CYBEROGRE_RUN=5ktest python src/build_share.py
 ```
 
-This example writes `build/5ktest/` in the CyberOgre data directory. With no run name, the destination is `build/unsorted/`. Each bundle includes both launchers, a GGUF, and a Modelfile. Install and start Ollama, then double-click `run-chat.bat` on Windows or run `sh run-chat.sh` from the bundle folder on Linux.
+This example writes `build/5ktest/` in the CyberOgre data directory. With no run name, the destination is `build/unsorted/`. Each bundle includes both launchers, a GGUF, and a Modelfile. Install and start Ollama, then double-click `run-chat.bat` on Windows or run `sh run-chat.sh` from the bundle folder on Linux. Both launchers use a local Ollama tag named `cyberogre-share-<run>`.
+
+Type `Name: message` using your name from the original chat. To start with several speakers' messages, enclose the transcript in triple double quotes (`"""`) in the Ollama prompt. The bundle feeds those messages and prior replies back as one group-chat transcript.
 
 ## Privacy
 

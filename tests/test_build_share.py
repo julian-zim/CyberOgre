@@ -28,7 +28,7 @@ class ShareBuildTests(unittest.TestCase):
         write_json(self.receipt, {"version": EXPORT_VERSION, "status": "complete", "base_model": BASE_MODEL})
         settings = patch.multiple(
             config, GGUF_FILE=self.model, MODELFILE=self.modelfile, EXPORT_RECEIPT=self.receipt,
-            OLLAMA_FINETUNED_MODEL="friends-bot-test",
+            RUN_NAME="test", OLLAMA_FINETUNED_MODEL="friends-bot-test",
         )
         settings.start()
         self.addCleanup(settings.stop)
@@ -41,11 +41,18 @@ class ShareBuildTests(unittest.TestCase):
             {"merged.gguf", "Modelfile", "run-chat.bat", "run-chat.sh", "LICENSE.txt", "NOTICE.txt"},
         )
         self.assertEqual((self.destination / "merged.gguf").read_bytes(), self.model.read_bytes())
-        self.assertEqual((self.destination / "Modelfile").read_bytes(), self.modelfile.read_bytes())
+        modelfile = (self.destination / "Modelfile").read_text(encoding="ascii")
+        self.assertTrue(modelfile.startswith("FROM ./merged.gguf\n"))
+        self.assertIn('SYSTEM """You are simulating a group chat between friends.', modelfile)
+        self.assertIn("Given the recent chat transcript", modelfile)
+        self.assertIn("Answer in the format 'Name: message'.", modelfile)
+        self.assertIn('{{ range .Messages }}{{ if or (eq .Role "user") (eq .Role "assistant") }}', modelfile)
         launcher = (self.destination / "run-chat.bat").read_bytes()
         self.assertIn(b'pushd "%~dp0" || exit /b 1\r\n', launcher)
-        self.assertIn(b'ollama create "friends-bot-test" -f "Modelfile"\r\n'
-                      b'if errorlevel 1 goto failed\r\nollama run "friends-bot-test"\r\n', launcher)
+        self.assertIn(b'set "OLLAMA_HOST=127.0.0.1:11434"\r\n', launcher)
+        self.assertIn(b'ollama create "cyberogre-share-test" -f "Modelfile"\r\n'
+                      b'if errorlevel 1 goto failed\r\n', launcher)
+        self.assertIn(b'ollama run "cyberogre-share-test"\r\n', launcher)
         self.assertEqual((self.destination / "LICENSE.txt").read_bytes(), self.license_bytes)
 
     def test_linux_launcher_imports_and_runs_from_the_bundle_directory(self):
@@ -57,16 +64,18 @@ class ShareBuildTests(unittest.TestCase):
         fake_ollama = work / "ollama"
         fake_ollama.write_text(
             '#!/bin/sh\n'
+            '[ "$OLLAMA_HOST" = 127.0.0.1:11434 ] || exit 8\n'
             'printf "%s\\n" "$PWD" "$@" >> "$OLLAMA_CALLS"\n'
             'if [ "$1" = create ]; then exit "$CREATE_STATUS"; fi\n',
             encoding="ascii",
         )
         fake_ollama.chmod(0o700)
-        env = dict(os.environ, PATH=f"{work}{os.pathsep}{os.environ['PATH']}", OLLAMA_CALLS=str(calls))
+        env = dict(os.environ, PATH=f"{work}{os.pathsep}{os.environ['PATH']}",
+                   OLLAMA_CALLS=str(calls), OLLAMA_HOST="example.invalid")
         script = bundle / "run-chat.sh"
         self.assertTrue(script.stat().st_mode & 0o100)
-        create = [str(bundle), "create", "friends-bot-test", "-f", "Modelfile"]
-        for status, expected in [(0, create + [str(bundle), "run", "friends-bot-test"]), (7, create)]:
+        create = [str(bundle), "create", "cyberogre-share-test", "-f", "Modelfile"]
+        for status, expected in [(0, create + [str(bundle), "run", "cyberogre-share-test"]), (7, create)]:
             with self.subTest(create_status=status):
                 calls.write_text("", encoding="ascii")
                 result = subprocess.run([str(script)], cwd=work, env=dict(env, CREATE_STATUS=str(status)))
@@ -110,6 +119,6 @@ with patch('build_share.urlopen', return_value=BytesIO(b'Qwen RESEARCH LICENSE A
             subprocess.run(command, env=env, check=True, capture_output=True, text=True)
             bundle = self.destination / folder
             self.assertEqual((bundle / "merged.gguf").read_bytes(), weights)
-            model_name = f"friends-bot-{run}" if run else "friends-bot"
+            model_name = f"cyberogre-share-{folder}"
             self.assertIn(f"exec ollama run {model_name}\n", (bundle / "run-chat.sh").read_text())
         self.assertEqual(legacy_model.read_bytes(), b"GGUF legacy")

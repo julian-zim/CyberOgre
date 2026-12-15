@@ -6,12 +6,12 @@ One model plays every friend: it sees the recent transcript and predicts the
 next message *including who sends it*, as "Sender: text".
 """
 
-SYSTEM_TEMPLATE = (
-    "You are simulating a group chat between friends: {participants}. "
+CONTINUATION_INSTRUCTION = (
     "Given the recent chat transcript, write the next message in the chat, "
     "exactly in the style of whoever is most likely to send it. "
     "Answer in the format 'Name: message'."
 )
+SYSTEM_TEMPLATE = "You are simulating a group chat between friends: {participants}. " + CONTINUATION_INSTRUCTION
 
 
 def system_prompt(participants: list[str]) -> str:
