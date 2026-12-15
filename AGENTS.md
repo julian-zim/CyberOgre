@@ -1,5 +1,13 @@
 # Agent Instructions
 
+## Filesystem access
+
+- Read and write files only inside this CyberOgre repository workspace and `/home/julian-zim/Files/Data/CyberOgre`. Treat every other directory as private.
+- Keep tool calls, searches, temporary files, caches, and generated output within those two directories. Check symlink targets before following them and use only targets within the allowed directories.
+- If a task requires access outside those directories, ask the user for explicit authorization before accessing that path.
+
+## Workflow
+
 - Read [the design document](references/DesignDocument.md) before changing the project. Update it in the same commit when a change affects a design decision, contract, or workflow.
 - Use four-space Python indentation, `snake_case` for functions and modules, and `UPPER_CASE` for constants. Follow existing type hints.
 - Run `python -m compileall -q src` for Python changes and follow the relevant verification steps in the design document. Report checks you could not run.
