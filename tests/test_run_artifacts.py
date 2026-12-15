@@ -9,8 +9,9 @@ from safetensors.torch import save_file
 
 import config
 from dataset_artifacts import file_digest
+from export_to_ollama import main as export_main
 from finetune import load_initial_adapter, open_training_run
-from run_artifacts import TRAINING_VERSION, require_training, write_json
+from run_artifacts import TRAINING_VERSION, read_json, require_training, write_json
 
 
 class RunArtifactTests(unittest.TestCase):
@@ -93,6 +94,48 @@ class RunArtifactTests(unittest.TestCase):
         adapter_config.write_bytes(b'{"alpha": 2}')
         with self.assertRaisesRegex(ValueError, 'differs from its training receipt'):
             require_training(manifest)
+
+    def test_export_uses_training_dataset_id_without_loading_prepared_data(self):
+        data = self.root / 'data'
+        manifest = data / 'manifest.json'
+        export = self.root / 'export.json'
+        self.adapter.mkdir()
+        weights = self.adapter / 'adapter_model.safetensors'
+        adapter_config = self.adapter / 'adapter_config.json'
+        weights.write_bytes(b'weights')
+        adapter_config.write_bytes(b'{}')
+        write_json(self.receipt, {
+            'version': TRAINING_VERSION, 'status': 'complete',
+            'recipe': {'dataset_id': 'original', 'base_model': config.HF_BASE_MODEL,
+                       'base_sha256': 'fingerprint', 'prompt': {}},
+            'adapter_sha256': file_digest(weights), 'adapter_config_sha256': file_digest(adapter_config),
+        })
+        with (
+            patch.multiple(config, DATA_DIR=data, DATASET_MANIFEST=manifest,
+                           RUN_OUTPUT_DIR=self.root, EXPORT_RECEIPT=export),
+            patch('sys.argv', ['export_to_ollama.py']),
+            patch('export_to_ollama.llama_cpp_tools', return_value=('converter', 'quantizer')),
+            patch('export_to_ollama.OllamaClient') as client,
+            patch('export_to_ollama.model_fingerprint', return_value='fingerprint'),
+            patch('export_to_ollama.base_template'),
+            patch('export_to_ollama.merge'),
+            patch('export_to_ollama.convert_to_gguf'),
+            patch('export_to_ollama.write_modelfile'),
+            patch('export_to_ollama.create_ollama_model') as register,
+        ):
+            client.return_value.models.return_value = {}
+            client.return_value.require_local_model.return_value = {
+                'name': config.OLLAMA_FINETUNED_MODEL, 'digest': 'registered',
+            }
+            export_main()
+            self.assertFalse(data.exists())
+            self.assertEqual(read_json(export)['dataset_id'], 'original')
+
+            write_json(manifest, {'dataset_id': 'replacement'})
+            export_main()
+            self.assertEqual(read_json(export)['dataset_id'], 'original')
+            self.assertEqual(read_json(export)['status'], 'complete')
+            self.assertEqual(register.call_count, 2)
 
     def test_warm_start_uses_latest_complete_source_checkpoint_with_a_larger_cap(self):
         source = self.root / 'outputs/runs/pilot'

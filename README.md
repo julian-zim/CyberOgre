@@ -29,6 +29,8 @@ Pass a Signal JSON Lines file or directory as the first argument to use it when 
 
 When opening a prepared model, the launcher checks its dataset and Ollama receipts. Supplying a different export to a workspace that already contains training artifacts produces an error before training. Use a separate `CYBEROGRE_HOME` for a different dataset and a separate `CYBEROGRE_RUN` for another experiment on the same dataset.
 
+Each `CYBEROGRE_HOME` holds one prepared dataset under `data/`, shared by its named runs. To combine several exports of the same chat into that dataset, pass their paths together to `build_dataset.py`. It deduplicates overlapping messages. Train on exports from different chats in separate `CYBEROGRE_HOME` directories and use distinct run names for distinct Ollama tags.
+
 The default run stores its model under `models/runs/unnamed/` and its checkpoints and reports under `outputs/runs/unnamed/` in the CyberOgre data directory. Its Ollama name is `friends-bot`. For an older workspace, move the default run with `python src/migrate_unnamed_run.py`.
 
 Use `CYBEROGRE_RUN=first-real python src/run_chat.py /path/to/export --user-name Me --train-examples 5000` to train and open a model using up to 5,000 training examples. Replace `Me` with your name in the export. The same `--train-examples` flag works with `finetune.py` for the manual workflow.
@@ -43,6 +45,8 @@ python src/export_to_ollama.py   # chunked merge, GGUF conversion, and Ollama re
 python src/build_share.py       # optional Windows and Linux bundle for a Qwen2.5 3B export
 python src/chat.py              # add --model qwen2.5:3b for the untuned baseline
 ```
+
+Run `CYBEROGRE_RUN=5ktest python src/export_to_ollama.py` to export the completed `5ktest` adapter. Standalone export uses the run's training receipt and weights even if the prepared dataset has changed or is absent.
 
 Training evaluates a fixed sample of up to 512 validation examples every 500 optimizer updates and stops after three consecutive evaluations without meaningful improvement. The adapter saved for Ollama comes from the checkpoint with the lowest validation loss.
 

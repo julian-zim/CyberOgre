@@ -40,11 +40,12 @@ def model_fingerprint(directory: Path) -> str:
     return object_digest({path.name: file_digest(path) for path in files})
 
 
-def require_training(manifest: dict) -> dict:
+def require_training(manifest: dict | None = None) -> dict:
+    """Verify a saved adapter and check its dataset when a manifest is supplied."""
     training = read_json(config.TRAINING_RECEIPT)
     if training.get('version') != TRAINING_VERSION or training.get('status') != 'complete':
         raise ValueError('Training has not recorded a complete adapter for this run.')
-    if training['recipe']['dataset_id'] != manifest['dataset_id']:
+    if manifest is not None and training['recipe']['dataset_id'] != manifest['dataset_id']:
         raise ValueError('The adapter belongs to a different dataset. Select its dataset or train a new run.')
     if (training.get('adapter_sha256') != file_digest(config.ADAPTER_DIR / 'adapter_model.safetensors')
             or training.get('adapter_config_sha256') != file_digest(config.ADAPTER_DIR / 'adapter_config.json')):

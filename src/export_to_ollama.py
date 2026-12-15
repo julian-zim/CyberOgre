@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 import config
-from dataset_artifacts import artifact_lock, file_digest, load_manifest
+from dataset_artifacts import artifact_lock
 from ollama_local import OllamaClient, model_key, ollama_environment
 from run_artifacts import EXPORT_VERSION, model_fingerprint, read_json, require_training, write_json
 
@@ -99,15 +99,14 @@ def export_model(args: argparse.Namespace) -> None:
     converter, quantizer = llama_cpp_tools(args.llama_cpp_dir)
     client = OllamaClient()
     installed = client.models().get(model_key(args.model))
-    tracked = config.DATASET_MANIFEST.is_file() or config.TRAINING_RECEIPT.is_file() or bool(config.RUN_NAME)
+    tracked = bool(config.RUN_NAME) or config.TRAINING_RECEIPT.is_file() or config.DATASET_MANIFEST.is_file()
     receipt = {}
     existing = read_json(config.EXPORT_RECEIPT) if config.EXPORT_RECEIPT.is_file() else {}
     if tracked:
-        manifest = load_manifest("participants")
-        training = require_training(manifest)
+        training = require_training()
         recipe = training["recipe"]
         receipt = {
-            "version": EXPORT_VERSION, "dataset_id": manifest["dataset_id"], "base_model": recipe["base_model"],
+            "version": EXPORT_VERSION, "dataset_id": recipe["dataset_id"], "base_model": recipe["base_model"],
             "base_sha256": recipe["base_sha256"], "adapter_sha256": training["adapter_sha256"],
             "adapter_config_sha256": training["adapter_config_sha256"], "prompt": recipe["prompt"],
             "quantization": config.OLLAMA_QUANTIZATION,
@@ -160,7 +159,7 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        with artifact_lock(config.DATA_DIR / ".lock", shared=True), artifact_lock(config.RUN_OUTPUT_DIR / ".lock"):
+        with artifact_lock(config.RUN_OUTPUT_DIR / ".lock"):
             export_model(args)
     except (OSError, ValueError) as error:
         parser.error(str(error))
