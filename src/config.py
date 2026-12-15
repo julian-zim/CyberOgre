@@ -62,6 +62,7 @@ EXPORT_RECEIPT = RUN_OUTPUT_DIR / "export.json"
 OLLAMA_FINETUNED_MODEL = f"friends-bot-{RUN_NAME}" if RUN_NAME else "friends-bot"
 
 DATA_DIR = WORK_DIR / "data"
+RAW_DATA_DIR = DATA_DIR / "raw"
 TRAIN_FILE = DATA_DIR / "train.jsonl"
 VAL_FILE = DATA_DIR / "val.jsonl"
 TEST_FILE = DATA_DIR / "test.jsonl"

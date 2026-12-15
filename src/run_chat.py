@@ -53,7 +53,7 @@ def prepare_dataset(args: argparse.Namespace, model_ready: bool) -> dict | None:
     if model_ready or config.ADAPTER_DIR.exists() or config.TRAIN_FILE.exists():
         raise ValueError('Existing artifacts predate dataset receipts. '
                          'Prepare a separate CYBEROGRE_HOME for training with the new workflow.')
-    export = args.export if args.export is not None else config.WORK_DIR / 'Chat'
+    export = args.export if args.export is not None else config.RAW_DATA_DIR
     flags = [str(export.expanduser().resolve())]
     if args.aliases is not None:
         flags.extend(['--aliases', str(args.aliases.expanduser().resolve())])

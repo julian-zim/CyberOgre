@@ -19,6 +19,7 @@ class LauncherTests(unittest.TestCase):
         self.root = Path(temporary.name)
         self.patch = patch.multiple(
             config, WORK_DIR=self.root, DATASET_MANIFEST=self.root / 'data/manifest.json',
+            RAW_DATA_DIR=self.root / 'data/raw',
             TRAIN_FILE=self.root / 'data/train.jsonl', ADAPTER_DIR=self.root / 'models/adapter',
             PARTICIPANTS_FILE=self.root / 'data/participants.json',
             TRAINING_RECEIPT=self.root / 'outputs/runs/unnamed/training.json',
@@ -47,6 +48,13 @@ class LauncherTests(unittest.TestCase):
         options.export = self.root / 'new.jsonl'
         with self.assertRaisesRegex(ValueError, 'predate dataset receipts'):
             prepare_dataset(options, model_ready=True)
+
+    def test_prepare_dataset_defaults_to_the_raw_subdirectory(self):
+        manifest = {'dataset_id': 'A'}
+        options = Namespace(export=None, aliases=None, user_name=None)
+        with patch('run_chat.run_stage') as stage, patch('run_chat.load_manifest', return_value=manifest):
+            self.assertEqual(prepare_dataset(options, model_ready=False), manifest)
+        stage.assert_called_once_with('build_dataset.py', str(self.root / 'data/raw'))
 
     def test_requires_matching_registered_digest_and_dataset(self):
         model = 'friends-bot-pilot'

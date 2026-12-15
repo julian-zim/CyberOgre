@@ -23,7 +23,7 @@ Run the launcher from the repository root with the CyberOgre environment active:
 python src/run_chat.py
 ```
 
-If `friends-bot` is registered, the launcher opens chat using its saved participant list. Otherwise it builds any missing dataset from `Chat/` in the working directory, fetches any missing base models, trains or resumes the adapter as needed, and exports it to Ollama. A first training run on a full export can take hours.
+If `friends-bot` is registered, the launcher opens chat using its saved participant list. Otherwise it looks for an export under `data/raw/` when it needs to prepare a dataset, fetches any missing base models, trains or resumes the adapter as needed, and exports it to Ollama. A first training run on a full export can take hours.
 
 Pass a Signal JSON Lines file or directory as the first argument to use it when the dataset is missing. The launcher uses `USER_NAME` when it appears in the participant list and selects the first saved participant otherwise. Use `--user-name "Display Name"` to choose another participant. Export defaults to merging and writing weights in chunks to reduce peak RAM. Pass `--merge-device cpu` or `--merge-device cuda` for the whole-model PEFT merge.
 

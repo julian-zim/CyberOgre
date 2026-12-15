@@ -29,8 +29,9 @@ On Julian's machine, the external data directory is `/home/julian-zim/Files/Data
 
 | Path relative to `$DATA/CyberOgre` | Purpose |
 | --- | --- |
-| `Chat/data_obfuscated.json` | Full obfuscated Signal export in JSON Lines format. The dataset builder accepts this file or its enclosing directory as input. |
-| `Chat/SignalExport/` | Destination configured in [`scripts/export-chats.sh`](../scripts/export-chats.sh). |
+| `data/raw/` | Input exports. The launcher searches here when preparing a dataset and no export path is supplied. |
+| `data/raw/data_obfuscated.json` | Full obfuscated Signal export in JSON Lines format. |
+| `data/raw/SignalExport/` | Destination configured in [`scripts/export-chats.sh`](../scripts/export-chats.sh). |
 | `models/base/` | Shared, original Qwen2.5 3B Instruct weights from Hugging Face. It contains two Safetensors shards, the model config, and the tokenizer. Training and export both read from it. |
 | `tools/llama.cpp/` | Shared converter and compiled quantizer used to produce the GGUF that Ollama imports. |
 | `obfuscated-100/` | Working directory for the separate 100-line demo, described below. |

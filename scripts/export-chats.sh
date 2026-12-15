@@ -1,5 +1,6 @@
 #!/bin/bash
 
 source ~/.venv/temp/bin/activate
-sigexport --source ~/snap/signal-desktop/current/.config/Signal --chats "Rote Oger" "$DATA"/CyberOgre/Chat/SignalExport #--no-attachments --no-stickers
-rm -rf "$DATA/CyberOgre/Chat/SignalExport/exported_stickers" "$DATA/CyberOgre/Chat/SignalExport/RoteOger/media"
+export_dir="$DATA/CyberOgre/data/raw/SignalExport"
+sigexport --source ~/snap/signal-desktop/current/.config/Signal --chats "Rote Oger" "$export_dir" #--no-attachments --no-stickers
+rm -rf "$export_dir/exported_stickers" "$export_dir/RoteOger/media"
