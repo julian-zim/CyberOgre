@@ -134,7 +134,7 @@ def resumable_checkpoint(precision: str, checkpoint_dir: Path | None = None) -> 
 
 
 def load_initial_adapter(source: str, recipe: dict) -> dict[str, torch.Tensor]:
-    if source == config.UNNAMED_RUN:
+    if source in config.DEFAULT_RUN_NAMES:
         source = ''
     if source and not config.RUN_NAME_PATTERN.fullmatch(source):
         raise ValueError('Use a valid source run name, or an empty name for the default run.')

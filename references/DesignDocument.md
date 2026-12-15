@@ -30,22 +30,21 @@ On Julian's machine, the external data directory is `/home/julian-zim/Files/Data
 
 | Path relative to `$DATA/CyberOgre` | Purpose |
 | --- | --- |
-| `data/raw/` | Input exports for the default dataset. The dataset builder and launcher search here when they need to prepare the default dataset and no export path is supplied. |
-| `data/raw/data_obfuscated.json` | Full obfuscated Signal export in JSON Lines format. |
-| `data/raw/SignalExport/` | Destination configured in [`scripts/export-chats.sh`](../scripts/export-chats.sh). |
+| `data/unsorted/raw/` | Input exports for the default dataset. The dataset builder and launcher search here when they need to prepare the default dataset and no export path is supplied. |
+| `data/unsorted/raw/SignalExport/` | Destination configured in [`scripts/export-chats.sh`](../scripts/export-chats.sh). |
 | `models/base/` | Shared, original Qwen2.5 3B Instruct weights from Hugging Face. It contains two Safetensors shards, the model config, and the tokenizer. Training and export both read from it. |
 | `tools/llama.cpp/` | Shared converter and compiled quantizer used to produce the GGUF that Ollama imports. |
 | `obfuscated-100/` | Working directory for the separate 100-line demo, described below. |
 
-When `CYBEROGRE_RUN` is unset, empty, or `unnamed`, the run uses `models/runs/unnamed/` for the adapter, merged weights, GGUF, and Modelfile. Its checkpoints, training and export receipts, and evaluation reports live in `outputs/runs/unnamed/`. The Ollama model is registered as `friends-bot`.
+An unset or empty `CYBEROGRE_RUN` selects `unsorted`. That run uses `models/runs/unsorted/` for the adapter, merged weights, GGUF, and Modelfile. Its checkpoints, receipts, and evaluation reports live in `outputs/runs/unsorted/`. The Ollama model is registered as `friends-bot`. The old name `unnamed` is accepted as an alias.
 
 Set `CYBEROGRE_RUN` to a name such as `pilot-lr2` to share `data/`, the base model, and the tools while isolating the run artifacts. Its checkpoints and training receipt go in `outputs/runs/pilot-lr2/`, its weights and Modelfile go in `models/runs/pilot-lr2/`, and its default Ollama name is `friends-bot-pilot-lr2`.
 
-`CYBEROGRE_DATASET=real` selects `data/real/` for the splits, roster, manifest, cache, and dataset lock. An unset or empty name continues to use `data/` directly. Dataset names use lowercase letters, digits, hyphens, or underscores, start with a letter or digit, and contain at most 63 characters. `raw` and `cache` are reserved for the default dataset's directories.
+`CYBEROGRE_DATASET=real` selects `data/real/` for the splits, roster, manifest, cache, and dataset lock. An unset or empty name selects `data/unsorted/`. Dataset names use lowercase letters, digits, hyphens, or underscores, start with a letter or digit, and contain at most 63 characters. `raw` and `cache` are reserved for compatibility with the earlier flat layout.
 
 Dataset and run names are independent. Base weights and tools are shared within the home. Use distinct run names for datasets that need separate adapters, checkpoints, and Ollama tags. Receipts match datasets by their content fingerprint, which stays valid when prepared files are moved together into a named folder. Rebuilding replaces the prepared files for the selected dataset. Without an explicit input path, the dataset builder and launcher look for exactly one export in the selected dataset's `raw/` directory. Pass multiple exports of the same chat to build one deduplicated dataset.
 
-For a workspace using the older layout, run `python src/migrate_unnamed_run.py` once. It moves the old default artifacts into `runs/unnamed/` and updates the saved best-checkpoint paths.
+For a workspace using the older layout, run `python src/migrate_unnamed_run.py` once. It moves the legacy flat dataset and the old default run and `build/unnamed/` into their respective `unsorted` folders, and updates saved best-checkpoint paths. It refuses overlapping destinations. Flat share bundles directly under `build/` stay in place because they may belong to a named run.
 
 ### The 100-line demo
 
@@ -127,7 +126,7 @@ The default `--merge-device chunked` reads Safetensors lazily and writes one FP1
 
 `--skip-merge` reconverts existing merged weights with a matching export receipt. An interrupted merge needs the normal export command so it can regenerate the shards from the saved adapter. `--model NAME` selects the Ollama registration name for a separate export test.
 
-After exporting a Qwen2.5 3B run, `python src/build_share.py` creates `build/<run>/` in the configured CyberOgre data directory. `CYBEROGRE_RUN` selects the exported model and its bundle folder. The default destination is `build/unnamed/`. The builder copies one GGUF and its relative-path Modelfile, writes launchers for Windows (`run-chat.bat`) and Linux (`run-chat.sh`), and includes the base model's redistribution license and notice. Building downloads only the public license. Both launchers import and run the same model using local Ollama. Existing bundles are preserved, including bundles previously written directly under `build/`.
+After exporting a Qwen2.5 3B run, `python src/build_share.py` creates `build/<run>/` in the configured CyberOgre data directory. `CYBEROGRE_RUN` selects the exported model and its bundle folder. The default destination is `build/unsorted/`. The builder copies one GGUF and its relative-path Modelfile, writes launchers for Windows (`run-chat.bat`) and Linux (`run-chat.sh`), and includes the base model's redistribution license and notice. Building downloads only the public license. Both launchers import and run the same model using local Ollama. Existing bundles are preserved, including bundles previously written directly under `build/`.
 
 `run_chat.py --build-share` invokes the same builder after preparing a new export or validating an existing registration and before opening chat. The local shell shortcut enables it and passes its `dataset_name` and `model_name` settings as `CYBEROGRE_DATASET` and `CYBEROGRE_RUN`. The launcher skips packaging when the selected run's bundle already exists.
 

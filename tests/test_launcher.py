@@ -18,13 +18,13 @@ class LauncherTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.patch = patch.multiple(
-            config, WORK_DIR=self.root, DATASET_NAME='', DATASET_MANIFEST=self.root / 'data/manifest.json',
+            config, WORK_DIR=self.root, DATASET_NAME='', DATASET_MANIFEST=self.root / 'data/unsorted/manifest.json',
             RUN_BUILD_DIR=self.root / 'build/pilot',
-            RAW_DATA_DIR=self.root / 'data/raw',
-            TRAIN_FILE=self.root / 'data/train.jsonl', ADAPTER_DIR=self.root / 'models/adapter',
-            PARTICIPANTS_FILE=self.root / 'data/participants.json',
-            TRAINING_RECEIPT=self.root / 'outputs/runs/unnamed/training.json',
-            CHECKPOINT_DIR=self.root / 'outputs/runs/unnamed/checkpoints',
+            RAW_DATA_DIR=self.root / 'data/unsorted/raw',
+            TRAIN_FILE=self.root / 'data/unsorted/train.jsonl', ADAPTER_DIR=self.root / 'models/adapter',
+            PARTICIPANTS_FILE=self.root / 'data/unsorted/participants.json',
+            TRAINING_RECEIPT=self.root / 'outputs/runs/unsorted/training.json',
+            CHECKPOINT_DIR=self.root / 'outputs/runs/unsorted/checkpoints',
         )
         self.patch.start()
         self.addCleanup(self.patch.stop)
@@ -61,7 +61,7 @@ class LauncherTests(unittest.TestCase):
         options = Namespace(export=None, aliases=None, user_name=None)
         with patch('run_chat.run_stage') as stage, patch('run_chat.load_manifest', return_value=manifest):
             self.assertEqual(prepare_dataset(options, model_ready=False), manifest)
-        stage.assert_called_once_with('build_dataset.py', str(self.root / 'data/raw'))
+        stage.assert_called_once_with('build_dataset.py', str(self.root / 'data/unsorted/raw'))
 
     def test_requires_matching_registered_digest_and_dataset(self):
         model = 'friends-bot-pilot'
@@ -109,7 +109,7 @@ class LauncherTests(unittest.TestCase):
             stage.assert_not_called()
 
     def test_share_step_runs_after_export_before_chat_and_keeps_existing_build(self):
-        config.PARTICIPANTS_FILE.parent.mkdir()
+        config.PARTICIPANTS_FILE.parent.mkdir(parents=True)
         config.PARTICIPANTS_FILE.write_text('["Me"]', encoding='utf-8')
         (self.root / 'build/other-run').mkdir(parents=True)
         with (
@@ -133,7 +133,7 @@ class LauncherTests(unittest.TestCase):
                         config.RUN_BUILD_DIR.mkdir()
 
     def test_registered_model_checks_requested_cap_against_its_training_receipt(self):
-        config.PARTICIPANTS_FILE.parent.mkdir()
+        config.PARTICIPANTS_FILE.parent.mkdir(parents=True)
         config.PARTICIPANTS_FILE.write_text('["Me", "Alice"]', encoding='utf-8')
         receipt = {
             'status': 'complete', 'recipe': {'dataset_id': 'A', 'train_examples': 20},

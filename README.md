@@ -29,7 +29,7 @@ Pass a Signal JSON Lines file or directory as the first argument to use it when 
 
 When opening a prepared model, the launcher checks that the selected dataset matches its Ollama export receipt. Use a fresh `CYBEROGRE_RUN` for each training experiment.
 
-The default run stores its model under `models/runs/unnamed/` and its checkpoints and reports under `outputs/runs/unnamed/` in the CyberOgre data directory. Its Ollama name is `friends-bot`. For an older workspace, move the default run with `python src/migrate_unnamed_run.py`.
+An empty or unset `CYBEROGRE_RUN` uses `unsorted`. The default run stores its model under `models/runs/unsorted/` and its checkpoints and reports under `outputs/runs/unsorted/`. Its Ollama name is `friends-bot`. To move files from the older default layout into the `unsorted` folders, run `python src/migrate_unnamed_run.py`.
 
 ### Named datasets
 
@@ -41,9 +41,9 @@ CYBEROGRE_DATASET=obfuscated python src/build_dataset.py
 CYBEROGRE_DATASET=real CYBEROGRE_RUN=real-5k python src/run_chat.py --user-name Me --train-examples 5000
 ```
 
-Each name gets its own splits, manifest, and participant roster in `data/<name>/`. Replace `Me` with your name in the selected export. Use the same `CYBEROGRE_DATASET` for training, resuming, chat, and evaluation. Use distinct run names across datasets so their adapters and Ollama tags stay separate. An unset or empty dataset name selects the existing files directly under `data/`.
+Each name gets its own splits, manifest, and participant roster in `data/<name>/`. Replace `Me` with your name in the selected export. Use the same `CYBEROGRE_DATASET` for training, resuming, chat, and evaluation. Use distinct run names across datasets so their adapters and Ollama tags stay separate. An empty or unset dataset name selects `data/unsorted/`.
 
-Both `build_dataset.py` and `run_chat.py` look for one `.json` or `.jsonl` export in `data/<name>/raw/` when they need input and you omit the path. For the default dataset, they look in `data/raw/`. Pass a path if the export is elsewhere or that folder contains multiple exports. To combine exports of the same chat, pass their paths together to `build_dataset.py`. It deduplicates overlapping messages. In your local shell shortcut, edit `dataset_name` and `model_name` at the top. It prefers `raw/data.json` when present and otherwise lets the launcher reuse prepared data or find a single export.
+Both `build_dataset.py` and `run_chat.py` look for one `.json` or `.jsonl` export in `data/<name>/raw/` when they need input and you omit the path. For the default dataset, they look in `data/unsorted/raw/`. Pass a path if the export is elsewhere or that folder contains multiple exports. To combine exports of the same chat, pass their paths together to `build_dataset.py`. It deduplicates overlapping messages. In your local shell shortcut, edit `dataset_name` and `model_name` at the top. It prefers `raw/data.json` when present and otherwise lets the launcher reuse prepared data or find a single export.
 
 ### Manual workflow
 
@@ -79,7 +79,7 @@ To bundle an exported run separately, select the same `CYBEROGRE_RUN` you used f
 CYBEROGRE_RUN=5ktest python src/build_share.py
 ```
 
-This example writes `build/5ktest/` in the CyberOgre data directory. With no run name, the destination is `build/unnamed/`. Each bundle includes both launchers, a GGUF, and a Modelfile. Install and start Ollama, then double-click `run-chat.bat` on Windows or run `sh run-chat.sh` from the bundle folder on Linux.
+This example writes `build/5ktest/` in the CyberOgre data directory. With no run name, the destination is `build/unsorted/`. Each bundle includes both launchers, a GGUF, and a Modelfile. Install and start Ollama, then double-click `run-chat.bat` on Windows or run `sh run-chat.sh` from the bundle folder on Linux.
 
 ## Privacy
 

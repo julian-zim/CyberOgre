@@ -57,7 +57,7 @@ CYBEROGRE_RUN=first-real-larger python src/finetune.py --init-from-run first-rea
 CYBEROGRE_RUN=first-real-larger python src/run_chat.py
 ```
 
-The source is the best saved adapter from a completed run or the latest complete checkpoint from an interrupted run. Pass `--init-from-run ""` if you trained the source without a run name. The new run samples from the same training pool and can revisit earlier examples. It starts with a fresh optimizer and learning-rate schedule. To resume an interrupted warm-started run from its own checkpoint, repeat its training settings with `--resume` in place of `--init-from-run`.
+The source is the best saved adapter from a completed run or the latest complete checkpoint from an interrupted run. Pass `--init-from-run unsorted` or `--init-from-run ""` for the default run. The new run samples from the same training pool and can revisit earlier examples. It starts with a fresh optimizer and learning-rate schedule. To resume an interrupted warm-started run from its own checkpoint, repeat its training settings with `--resume` in place of `--init-from-run`.
 
 For two finalists, add `--review 20 --report-name finalists` to an evaluation command with exactly two models. The local review file presents replies as A and B with the recorded speaker supplied to each model. Record which reply better fits the context and which sounds more like that person, allowing ties when appropriate. Open the metrics report for the blinding key after scoring. Review files contain held-out text and stay within the run's `outputs/` directory. Use a distinct report name for each comparison you want to keep.
 

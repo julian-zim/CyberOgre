@@ -98,7 +98,7 @@ with patch('build_share.urlopen', return_value=BytesIO(b'Qwen RESEARCH LICENSE A
     main()
 """]
         for run in ("real-5k", "obfuscated-5k", ""):
-            folder = run or "unnamed"
+            folder = run or "unsorted"
             model_dir = home / "models" / "runs" / folder
             model_dir.mkdir(parents=True)
             weights = f"GGUF {folder}".encode("ascii")

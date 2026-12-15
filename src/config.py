@@ -38,22 +38,24 @@ else:
 
 MODELS_DIR = WORK_DIR / "models"
 BASE_MODEL_DIR = MODELS_DIR / "base"          # HF weights
-UNNAMED_RUN = "unnamed"
+DEFAULT_NAME = "unsorted"
+LEGACY_RUN_NAME = "unnamed"
+DEFAULT_RUN_NAMES = {"", DEFAULT_NAME, LEGACY_RUN_NAME}
 RUN_NAME = os.environ.get("CYBEROGRE_RUN", "")
 RUN_NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 if RUN_NAME and not RUN_NAME_PATTERN.fullmatch(RUN_NAME):
     raise SystemExit("CYBEROGRE_RUN must contain lowercase letters, digits, or hyphens and start with a letter or digit.")
-if RUN_NAME == UNNAMED_RUN:
+if RUN_NAME in DEFAULT_RUN_NAMES:
     RUN_NAME = ""
 
 
 def run_directories(name: str) -> tuple[Path, Path]:
-    folder = name or UNNAMED_RUN
+    folder = DEFAULT_NAME if name in DEFAULT_RUN_NAMES else name
     return MODELS_DIR / "runs" / folder, WORK_DIR / "outputs" / "runs" / folder
 
 
 RUN_MODELS_DIR, RUN_OUTPUT_DIR = run_directories(RUN_NAME)
-RUN_BUILD_DIR = WORK_DIR / "build" / (RUN_NAME or UNNAMED_RUN)
+RUN_BUILD_DIR = WORK_DIR / "build" / (RUN_NAME or DEFAULT_NAME)
 ADAPTER_DIR = RUN_MODELS_DIR / "lora_adapter"
 MERGED_MODEL_DIR = RUN_MODELS_DIR / "merged"
 GGUF_FILE = RUN_MODELS_DIR / "merged.gguf"
@@ -69,7 +71,9 @@ if DATASET_NAME and not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", DATASET_NAME):
                      "and start with a letter or digit.")
 if DATASET_NAME in {"raw", "cache"}:
     raise SystemExit("CYBEROGRE_DATASET names 'raw' and 'cache' are reserved.")
-DATA_DIR = DATA_ROOT / DATASET_NAME
+if DATASET_NAME == DEFAULT_NAME:
+    DATASET_NAME = ""
+DATA_DIR = DATA_ROOT / (DATASET_NAME or DEFAULT_NAME)
 RAW_DATA_DIR = DATA_DIR / "raw"
 TRAIN_FILE = DATA_DIR / "train.jsonl"
 VAL_FILE = DATA_DIR / "val.jsonl"

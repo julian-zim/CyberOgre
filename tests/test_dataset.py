@@ -90,7 +90,7 @@ class DatasetTests(unittest.TestCase):
         ids = set()
         data = self.root / 'data'
         for dataset, sender in (('', 'Default'), ('real', 'Real'), ('obfuscated_100', 'Masked')):
-            directory = data / dataset
+            directory = data / (dataset or 'unsorted')
             raw = directory / 'raw'
             raw.mkdir(parents=True, exist_ok=True)
             rows = [self.row(day, minute, sender, 'hello there')
@@ -103,7 +103,7 @@ class DatasetTests(unittest.TestCase):
             ids.add(manifest['dataset_id'])
             self.assertEqual(json.loads((directory / 'participants.json').read_text()), [sender])
         self.assertEqual(len(ids), 3)
-        self.assertEqual(json.loads((data / 'participants.json').read_text()), ['Default'])
+        self.assertEqual(json.loads((data / 'unsorted/participants.json').read_text()), ['Default'])
         self.assertEqual(json.loads((data / 'real/participants.json').read_text()), ['Real'])
 
     def test_cli_requires_explicit_input_when_raw_folder_has_multiple_exports(self):
