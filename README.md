@@ -40,7 +40,7 @@ python src/fetch_model.py        # add --skip-hf if the base weights are already
 python src/build_dataset.py /path/to/export
 python src/finetune.py          # add --resume to continue from a checkpoint
 python src/export_to_ollama.py   # chunked merge, GGUF conversion, and Ollama registration
-python src/build_share.py       # optional Windows bundle for a Qwen2.5 3B export
+python src/build_share.py       # optional Windows and Linux bundle for a Qwen2.5 3B export
 python src/chat.py              # add --model qwen2.5:3b for the untuned baseline
 ```
 
@@ -50,9 +50,9 @@ Use `CYBEROGRE_RUN=pilot-lr2 python src/finetune.py --max-steps 300 --learning-r
 
 The [Signal export script](scripts/export-chats.sh) lives in `scripts/` and the [obfuscation tool](src/preprocessing/obfuscate_export.py) lives in `src/preprocessing/`. A personal `scripts/chat.sh` shortcut can keep the run, export path, and sender name in one place. Git ignores that local file.
 
-### Build a Windows bundle
+### Build a Windows and Linux bundle
 
-Use `python src/run_chat.py --build-share` to build a local Windows bundle after export and before opening chat. The local shell shortcut enables this step. The launcher can also bundle a previously exported run. It keeps an existing `build/` and opens chat. Move that folder before bundling a different run.
+Use `python src/run_chat.py --build-share` to build a local bundle after export and before opening chat. The local shell shortcut enables this step. The launcher can also bundle a previously exported run. It keeps an existing `build/` and opens chat. Move that folder before bundling a different run.
 
 To bundle an exported run separately, select the same `CYBEROGRE_RUN` you used for export.
 
@@ -60,7 +60,7 @@ To bundle an exported run separately, select the same `CYBEROGRE_RUN` you used f
 CYBEROGRE_RUN=5ktest python src/build_share.py
 ```
 
-The script writes `build/` in the CyberOgre data directory. On Windows, install and start Ollama, then double-click `run-chat.bat` inside the bundle.
+The script writes one `build/` folder with both launchers and a shared GGUF and Modelfile. Install and start Ollama, then double-click `run-chat.bat` on Windows or run `sh run-chat.sh` from the bundle folder on Linux.
 
 ## Privacy
 

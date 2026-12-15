@@ -119,7 +119,7 @@ def main() -> None:
     parser.add_argument('--user-name', help='participant to play in the chat')
     parser.add_argument('--train-examples', type=int, help='cap the number of examples in the training sample')
     parser.add_argument('--constrain-speaker', action='store_true', help='choose the next speaker before generating the reply')
-    parser.add_argument('--build-share', action='store_true', help='build a local Windows bundle before opening chat')
+    parser.add_argument('--build-share', action='store_true', help='build a Windows and Linux bundle before opening chat')
     args = parser.parse_args()
     if args.train_examples is not None and args.train_examples < 1:
         parser.error('--train-examples must be a positive integer.')

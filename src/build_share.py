@@ -1,5 +1,6 @@
-"""Copy a finished Qwen2.5-3B export into a local Windows-ready build folder."""
+"""Package a finished Qwen2.5-3B export for Windows and Linux."""
 import argparse
+import shlex
 import shutil
 import tempfile
 from pathlib import Path
@@ -19,8 +20,20 @@ Qwen is licensed under the Qwen RESEARCH LICENSE AGREEMENT, Copyright (c) Alibab
 The merged.gguf file was changed from the original Qwen2.5-3B-Instruct weights by
 fine-tuning and quantizing it for Ollama. See LICENSE.txt for the license terms.
 
-To run on Windows, install and start Ollama, then double-click run-chat.bat.
-Keep run-chat.bat, Modelfile, and merged.gguf together.
+Install and start Ollama. On Windows, double-click run-chat.bat. On Linux, run
+sh run-chat.sh from the bundle folder. Keep the launcher, Modelfile, and
+merged.gguf together.
+"""
+
+
+def linux_launcher(name: str) -> str:
+    model = shlex.quote(name)
+    return f"""#!/bin/sh
+set -eu
+
+CDPATH= cd -- "$(dirname -- "$0")"
+ollama create {model} -f Modelfile
+exec ollama run {model}
 """
 
 
@@ -47,7 +60,7 @@ def build_share(destination: Path) -> None:
         raise ValueError("The license download did not contain the expected Qwen license.")
 
     name = config.OLLAMA_FINETUNED_MODEL
-    launcher = f"""@echo off
+    windows_launcher = f"""@echo off
 setlocal
 pushd "%~dp0" || exit /b 1
 ollama create "{name}" -f "Modelfile"
@@ -69,7 +82,10 @@ exit /b 1
         print(f"Copying {config.GGUF_FILE.name} into {destination}", flush=True)
         shutil.copyfile(config.GGUF_FILE, stage / "merged.gguf")
         (stage / "Modelfile").write_bytes(modelfile)
-        (stage / "run-chat.bat").write_text(launcher, encoding="ascii", newline="\r\n")
+        (stage / "run-chat.bat").write_text(windows_launcher, encoding="ascii", newline="\r\n")
+        linux_script = stage / "run-chat.sh"
+        linux_script.write_text(linux_launcher(name), encoding="ascii", newline="\n")
+        linux_script.chmod(0o700)
         (stage / "LICENSE.txt").write_bytes(license_bytes)
         (stage / "NOTICE.txt").write_text(NOTICE, encoding="ascii", newline="\r\n")
         stage.rename(destination)
