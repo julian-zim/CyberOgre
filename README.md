@@ -29,6 +29,8 @@ Pass a Signal JSON Lines file or directory as the first argument to use it when 
 
 When opening a prepared model, the launcher checks its dataset and Ollama receipts. Supplying a different export to a workspace that already contains training artifacts produces an error before training. Use a separate `CYBEROGRE_HOME` for a different dataset and a separate `CYBEROGRE_RUN` for another experiment on the same dataset.
 
+The default run stores its model under `models/runs/unnamed/` and its checkpoints and reports under `outputs/runs/unnamed/` in the CyberOgre data directory. Its Ollama name is `friends-bot`. For an older workspace, move the default run with `python src/migrate_unnamed_run.py`.
+
 Use `CYBEROGRE_RUN=first-real python src/run_chat.py /path/to/export --user-name Me --train-examples 5000` to train and open a model using up to 5,000 training examples. Replace `Me` with your name in the export. The same `--train-examples` flag works with `finetune.py` for the manual workflow.
 
 ### Manual workflow

@@ -55,7 +55,7 @@ def require_training(manifest: dict) -> dict:
 def export_for_model(model: str, installed: dict, manifest: dict) -> dict:
     """Find a receipt in this workspace for the model that Ollama will serve."""
     outputs = config.WORK_DIR / "outputs"
-    receipts = [outputs / "export.json", *sorted((outputs / "runs").glob("*/export.json"))]
+    receipts = [*sorted((outputs / "runs").glob("*/export.json")), outputs / "export.json"]
     for path in receipts:
         if not path.is_file():
             continue

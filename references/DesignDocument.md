@@ -15,8 +15,8 @@ The pipeline uses the original Hugging Face model weights for training. The matc
 | [`src/chat_parser.py`](../src/chat_parser.py) | Converts a chat export file or directory into a chronological list of `Message` objects. |
 | [`src/build_dataset.py`](../src/build_dataset.py) | Combines exports from the same chat and writes train, validation, and test JSONL, a training roster, and a dataset manifest under `data/`. |
 | [`src/prompt_format.py`](../src/prompt_format.py) | Defines the shared transcript format, system prompt, completion format, and reply parsing. |
-| [`src/finetune.py`](../src/finetune.py) | Trains the QLoRA adapter on CUDA, writes checkpoints to `outputs/checkpoints/`, and saves the best adapter and tokenizer to `models/lora_adapter/`. `--resume` continues from the latest checkpoint. |
-| [`src/export_to_ollama.py`](../src/export_to_ollama.py) | Merges the adapter into FP16 shards under `models/merged/`, converts and quantizes with llama.cpp into `models/merged.gguf`, and registers it in Ollama using the baseline chat template. |
+| [`src/finetune.py`](../src/finetune.py) | Trains the QLoRA adapter on CUDA, writes checkpoints to the run's output directory, and saves the best adapter and tokenizer to its model directory. `--resume` continues from the latest checkpoint. |
+| [`src/export_to_ollama.py`](../src/export_to_ollama.py) | Merges the adapter into FP16 shards under the run's model directory, converts and quantizes with llama.cpp into `merged.gguf`, and registers it in Ollama using the baseline chat template. |
 | [`src/chat.py`](../src/chat.py) | Reads participant metadata and sends generation requests to Ollama's `/api/chat` endpoint. |
 | [`src/run_chat.py`](../src/run_chat.py) | Opens the registered Ollama model using its saved participants, or runs the missing preparation stages first. |
 | [`src/evaluate.py`](../src/evaluate.py) | Scores speaker baselines and local Ollama models, audits context truncation, and can prepare a blinded reply review. |
@@ -35,9 +35,11 @@ On Julian's machine, the external data directory is `/home/julian-zim/Files/Data
 | `tools/llama.cpp/` | Shared converter and compiled quantizer used to produce the GGUF that Ollama imports. |
 | `obfuscated-100/` | Working directory for the separate 100-line demo, described below. |
 
-A run that uses the default working directory writes its datasets to `data/`, its checkpoints to `outputs/checkpoints/`, and its final adapter to `models/lora_adapter/adapter_model.safetensors`. Export writes the merged FP16 weights to `models/merged/`, the quantized model to `models/merged.gguf`, and the import recipe to `models/Modelfile`. The default Ollama name is `friends-bot`.
+When `CYBEROGRE_RUN` is unset, empty, or `unnamed`, the run uses `models/runs/unnamed/` for the adapter, merged weights, GGUF, and Modelfile. Its checkpoints, training and export receipts, and evaluation reports live in `outputs/runs/unnamed/`. The Ollama model is registered as `friends-bot`. Shared datasets and base weights remain in `data/` and `models/base/`.
 
 Set `CYBEROGRE_RUN` to a name such as `pilot-lr2` to share `data/`, the base model, and the tools while isolating the run artifacts. Its checkpoints and training receipt go in `outputs/runs/pilot-lr2/`, its weights and Modelfile go in `models/runs/pilot-lr2/`, and its default Ollama name is `friends-bot-pilot-lr2`.
+
+For a workspace using the older layout, run `python src/migrate_unnamed_run.py` once. It moves the old default artifacts into `runs/unnamed/` and updates the saved best-checkpoint paths.
 
 ### The 100-line demo
 

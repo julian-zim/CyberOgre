@@ -20,8 +20,9 @@ class LauncherTests(unittest.TestCase):
         self.patch = patch.multiple(
             config, WORK_DIR=self.root, DATASET_MANIFEST=self.root / 'data/manifest.json',
             TRAIN_FILE=self.root / 'data/train.jsonl', ADAPTER_DIR=self.root / 'models/adapter',
-            PARTICIPANTS_FILE=self.root / 'data/participants.json', TRAINING_RECEIPT=self.root / 'outputs/training.json',
-            CHECKPOINT_DIR=self.root / 'outputs/checkpoints',
+            PARTICIPANTS_FILE=self.root / 'data/participants.json',
+            TRAINING_RECEIPT=self.root / 'outputs/runs/unnamed/training.json',
+            CHECKPOINT_DIR=self.root / 'outputs/runs/unnamed/checkpoints',
         )
         self.patch.start()
         self.addCleanup(self.patch.stop)

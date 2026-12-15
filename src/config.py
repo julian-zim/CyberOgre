@@ -38,12 +38,21 @@ else:
 
 MODELS_DIR = WORK_DIR / "models"
 BASE_MODEL_DIR = MODELS_DIR / "base"          # HF weights
+UNNAMED_RUN = "unnamed"
 RUN_NAME = os.environ.get("CYBEROGRE_RUN", "")
 RUN_NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 if RUN_NAME and not RUN_NAME_PATTERN.fullmatch(RUN_NAME):
     raise SystemExit("CYBEROGRE_RUN must contain lowercase letters, digits, or hyphens and start with a letter or digit.")
-RUN_MODELS_DIR = MODELS_DIR / "runs" / RUN_NAME if RUN_NAME else MODELS_DIR
-RUN_OUTPUT_DIR = WORK_DIR / "outputs" / "runs" / RUN_NAME if RUN_NAME else WORK_DIR / "outputs"
+if RUN_NAME == UNNAMED_RUN:
+    RUN_NAME = ""
+
+
+def run_directories(name: str) -> tuple[Path, Path]:
+    folder = name or UNNAMED_RUN
+    return MODELS_DIR / "runs" / folder, WORK_DIR / "outputs" / "runs" / folder
+
+
+RUN_MODELS_DIR, RUN_OUTPUT_DIR = run_directories(RUN_NAME)
 ADAPTER_DIR = RUN_MODELS_DIR / "lora_adapter"
 MERGED_MODEL_DIR = RUN_MODELS_DIR / "merged"
 GGUF_FILE = RUN_MODELS_DIR / "merged.gguf"

@@ -134,15 +134,13 @@ def resumable_checkpoint(precision: str, checkpoint_dir: Path | None = None) -> 
 
 
 def load_initial_adapter(source: str, recipe: dict) -> dict[str, torch.Tensor]:
+    if source == config.UNNAMED_RUN:
+        source = ''
     if source and not config.RUN_NAME_PATTERN.fullmatch(source):
         raise ValueError('Use a valid source run name, or an empty name for the default run.')
     if source == config.RUN_NAME:
         raise ValueError('Select a new CYBEROGRE_RUN for training on a larger sample.')
-    output = config.WORK_DIR / 'outputs'
-    models = config.MODELS_DIR
-    if source:
-        output = output / 'runs' / source
-        models = models / 'runs' / source
+    models, output = config.run_directories(source)
     if not (output / 'training.json').is_file():
         raise ValueError(f'Source run {source or "(default)"} has no training receipt.')
 
