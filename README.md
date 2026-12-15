@@ -47,17 +47,20 @@ Both `build_dataset.py` and `run_chat.py` look for one `.json` or `.jsonl` expor
 
 ### Manual workflow
 
+Set `CYBEROGRE_RUN` before fine-tuning and keep the same value when resuming, exporting, bundling, or chatting with that model. Fine-tuning uses the name to choose where it saves the adapter and checkpoints. Export uses it to find the completed adapter and choose the Ollama model name.
+
 ```bash
 export CYBEROGRE_DATASET=real    # optional, selects data/real/
 python src/fetch_model.py        # add --skip-hf if the base weights are already present
 python src/build_dataset.py     # reads the single export in the selected dataset's raw/ folder
-python src/finetune.py          # add --resume to continue from a checkpoint
+export CYBEROGRE_RUN=real-5k
+python src/finetune.py           # add --resume to continue from a checkpoint
 python src/export_to_ollama.py   # chunked merge, GGUF conversion, and Ollama registration
 python src/build_share.py       # optional Windows and Linux bundle for a Qwen2.5 3B export
 python src/chat.py              # add --model qwen2.5:3b for the untuned baseline
 ```
 
-Run `CYBEROGRE_RUN=5ktest python src/export_to_ollama.py` to export the completed `5ktest` adapter. Standalone export uses the run's training receipt and weights even if the prepared dataset has changed or is absent.
+To export a previously completed run on its own, use its existing name, for example `CYBEROGRE_RUN=5ktest python src/export_to_ollama.py`. Standalone export uses that run's training receipt and weights even if the prepared dataset has changed or is absent.
 
 Training evaluates a fixed sample of up to 512 validation examples every 500 optimizer updates and stops after three consecutive evaluations without meaningful improvement. The adapter saved for Ollama comes from the checkpoint with the lowest validation loss.
 
