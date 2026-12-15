@@ -96,9 +96,11 @@ On Julian's machine, activate `~/.venv/cyberogre`, which provides Python 3.14.4 
 For the manual workflow, set `USER_NAME` in `src/config.py` to the display name in the export. Set `CYBEROGRE_RUN` before fine-tuning so training writes the adapter and checkpoints for that run. Use the same name when resuming training, exporting, bundling, or opening chat.
 
 ```bash
+export CYBEROGRE_DATASET=real    # optional, selects data/real/
+export CYBEROGRE_RUN=real-5k     # names the training run and its Ollama model
+
 python src/fetch_model.py
 python src/build_dataset.py  # reads the single export in the selected dataset's raw/ folder
-export CYBEROGRE_RUN=real-5k
 python src/finetune.py
 python src/export_to_ollama.py
 python src/build_share.py  # optional Windows and Linux bundle for a Qwen2.5 3B export

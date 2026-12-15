@@ -51,9 +51,10 @@ Set `CYBEROGRE_RUN` before fine-tuning and keep the same value when resuming, ex
 
 ```bash
 export CYBEROGRE_DATASET=real    # optional, selects data/real/
+export CYBEROGRE_RUN=real-5k     # names the training run and its Ollama model
+
 python src/fetch_model.py        # add --skip-hf if the base weights are already present
 python src/build_dataset.py     # reads the single export in the selected dataset's raw/ folder
-export CYBEROGRE_RUN=real-5k
 python src/finetune.py           # add --resume to continue from a checkpoint
 python src/export_to_ollama.py   # chunked merge, GGUF conversion, and Ollama registration
 python src/build_share.py       # optional Windows and Linux bundle for a Qwen2.5 3B export
