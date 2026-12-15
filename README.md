@@ -43,7 +43,7 @@ CYBEROGRE_DATASET=real CYBEROGRE_RUN=real-5k python src/run_chat.py --user-name 
 
 Each name gets its own splits, manifest, and participant roster in `data/<name>/`. Replace `Me` with your name in the selected export. Use the same `CYBEROGRE_DATASET` for training, resuming, chat, and evaluation. Use distinct run names across datasets so their adapters and Ollama tags stay separate. An unset or empty dataset name selects the existing files directly under `data/`.
 
-Both `build_dataset.py` and `run_chat.py` look for one `.json` or `.jsonl` export in `data/<name>/raw/` when they need input and you omit the path. For the default dataset, they look in `data/raw/`. Pass a path if the export is elsewhere or that folder contains multiple exports. To combine exports of the same chat, pass their paths together to `build_dataset.py`. It deduplicates overlapping messages. In your local shell shortcut, set `dataset_name` and point `export_file` to the intended input, or use a prepared dataset.
+Both `build_dataset.py` and `run_chat.py` look for one `.json` or `.jsonl` export in `data/<name>/raw/` when they need input and you omit the path. For the default dataset, they look in `data/raw/`. Pass a path if the export is elsewhere or that folder contains multiple exports. To combine exports of the same chat, pass their paths together to `build_dataset.py`. It deduplicates overlapping messages. In your local shell shortcut, edit `dataset_name` and `model_name` at the top. It prefers `raw/data.json` when present and otherwise lets the launcher reuse prepared data or find a single export.
 
 ### Manual workflow
 
