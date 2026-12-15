@@ -99,7 +99,7 @@ def export_model(args: argparse.Namespace) -> None:
     converter, quantizer = llama_cpp_tools(args.llama_cpp_dir)
     client = OllamaClient()
     installed = client.models().get(model_key(args.model))
-    tracked = bool(config.RUN_NAME) or config.TRAINING_RECEIPT.is_file() or config.DATASET_MANIFEST.is_file()
+    tracked = bool(config.RUN_NAME) or config.TRAINING_RECEIPT.is_file() or (config.DATA_ROOT / "manifest.json").is_file()
     receipt = {}
     existing = read_json(config.EXPORT_RECEIPT) if config.EXPORT_RECEIPT.is_file() else {}
     if tracked:

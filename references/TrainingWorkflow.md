@@ -8,12 +8,13 @@ Activate `~/.venv/cyberogre`, start local Ollama, and make sure the shared base 
 
 ```bash
 source ~/.venv/cyberogre/bin/activate
+export CYBEROGRE_DATASET=real
 python src/build_dataset.py /local/path/signal-export.jsonl --user-name Me
 ```
 
 Replace `Me` with the name that identifies you in the export. For renamed participants, pass `--aliases /local/path/aliases.json`. This file maps each exported name directly to its canonical name, for example `{"Alice Old": "Alice"}`. Keep one canonical name per participant. Multiple input files should describe the same group. The builder keeps short replies, removes overlapping copies across exports, and keeps each complete session in a single chronological partition.
 
-The dataset manifest in `data/manifest.json` records split coverage and source fingerprints. The roster comes from the training sessions. A participant may be absent from a later split or first appear there. Inspect per-sender support before interpreting the aggregate scores. Choose a separate `CYBEROGRE_HOME` when comparing different datasets. Within a workspace, changing `CYBEROGRE_RUN` shares the prepared dataset and creates separate training and model artifacts.
+The dataset manifest in `data/real/manifest.json` records split coverage and source fingerprints. The roster comes from the training sessions. A participant may be absent from a later split or first appear there. Inspect per-sender support before interpreting the aggregate scores. Keep the same `CYBEROGRE_DATASET` for the commands below. Set a different dataset name for another version, such as `obfuscated`. Use a separate `CYBEROGRE_RUN` for each training experiment.
 
 ## Check the data and baseline
 
@@ -77,7 +78,7 @@ Reserve the test split until your settings are chosen. Use `--all` in the final 
 
 Use `--build-share` to package a Qwen2.5 3B release in the local `build/` folder before opening chat. For chat alone, leave off the flag.
 
-The original export is read in place. Prepared datasets and their manifest stay under `data/`, with derived Arrow and tokenized caches in `data/cache/`. Named models, checkpoints, receipts, and optional reports stay under `models/` and `outputs/`. Keep exports, model weights, and review files on your local approved storage. The chat and evaluation commands require a loopback Ollama server and reject cloud-backed model aliases.
+The original export is read in place. Named datasets and their manifests stay under `data/<name>/`, with derived Arrow and tokenized caches in `data/<name>/cache/`. Named models, checkpoints, receipts, and optional reports stay under `models/` and `outputs/`. Keep exports, model weights, and review files on your local approved storage. The chat and evaluation commands require a loopback Ollama server and reject cloud-backed model aliases.
 
 ## Run regression checks
 

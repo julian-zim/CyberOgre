@@ -67,4 +67,4 @@ def export_for_model(model: str, installed: dict, manifest: dict) -> dict:
                 and export.get("dataset_id") == manifest["dataset_id"]):
             return export
     raise ValueError(f"Ollama model {model} has no matching export receipt for this dataset. "
-                     "Use its original workspace or export under a new model name.")
+                     "Select the model's dataset with CYBEROGRE_DATASET or choose a model trained on this dataset.")

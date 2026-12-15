@@ -23,21 +23,32 @@ Run the launcher from the repository root with the CyberOgre environment active:
 python src/run_chat.py
 ```
 
-If `friends-bot` is registered, the launcher opens chat using its saved participant list. Otherwise it looks for an export under `data/raw/` when it needs to prepare a dataset, fetches any missing base models, trains or resumes the adapter as needed, and exports it to Ollama. A first training run on a full export can take hours.
+If `friends-bot` is registered, the launcher opens chat using the selected dataset's participant list. Otherwise it looks for an export in the selected dataset's `raw/` folder when it needs to prepare the data, fetches any missing base models, trains or resumes the adapter as needed, and exports it to Ollama. A first training run on a full export can take hours.
 
 Pass a Signal JSON Lines file or directory as the first argument to use it when the dataset is missing. The launcher uses `USER_NAME` when it appears in the participant list and selects the first saved participant otherwise. Use `--user-name "Display Name"` to choose another participant. Export defaults to merging and writing weights in chunks to reduce peak RAM. Pass `--merge-device cpu` or `--merge-device cuda` for the whole-model PEFT merge.
 
-When opening a prepared model, the launcher checks its dataset and Ollama receipts. Supplying a different export to a workspace that already contains training artifacts produces an error before training. Use a separate `CYBEROGRE_HOME` for a different dataset and a separate `CYBEROGRE_RUN` for another experiment on the same dataset.
-
-Each `CYBEROGRE_HOME` holds one prepared dataset under `data/`, shared by its named runs. To combine several exports of the same chat into that dataset, pass their paths together to `build_dataset.py`. It deduplicates overlapping messages. Train on exports from different chats in separate `CYBEROGRE_HOME` directories and use distinct run names for distinct Ollama tags.
+When opening a prepared model, the launcher checks that the selected dataset matches its Ollama export receipt. Use a fresh `CYBEROGRE_RUN` for each training experiment.
 
 The default run stores its model under `models/runs/unnamed/` and its checkpoints and reports under `outputs/runs/unnamed/` in the CyberOgre data directory. Its Ollama name is `friends-bot`. For an older workspace, move the default run with `python src/migrate_unnamed_run.py`.
 
-Use `CYBEROGRE_RUN=first-real python src/run_chat.py /path/to/export --user-name Me --train-examples 5000` to train and open a model using up to 5,000 training examples. Replace `Me` with your name in the export. The same `--train-examples` flag works with `finetune.py` for the manual workflow.
+### Named datasets
+
+Select a dataset with `CYBEROGRE_DATASET`. Both datasets below live in the same CyberOgre home and share the base model and tools.
+
+```bash
+CYBEROGRE_DATASET=real python src/build_dataset.py /path/to/real.jsonl
+CYBEROGRE_DATASET=obfuscated python src/build_dataset.py /path/to/obfuscated.jsonl
+CYBEROGRE_DATASET=real CYBEROGRE_RUN=real-5k python src/run_chat.py --user-name Me --train-examples 5000
+```
+
+Each name gets its own splits, manifest, and participant roster in `data/<name>/`. Replace `Me` with your name in the selected export. Use the same `CYBEROGRE_DATASET` for training, resuming, chat, and evaluation. Use distinct run names across datasets so their adapters and Ollama tags stay separate. An unset or empty dataset name selects the existing files directly under `data/`.
+
+Raw exports can be passed by path. If you omit the export argument when preparing a dataset with `run_chat.py`, place one export in `data/<name>/raw/` or in `data/raw/` for the default dataset. To combine exports of the same chat, pass their paths together to `build_dataset.py`. It deduplicates overlapping messages. In your local shell shortcut, set `dataset_name` and point `export_file` to the intended input, or use a prepared dataset.
 
 ### Manual workflow
 
 ```bash
+export CYBEROGRE_DATASET=real    # optional, selects data/real/
 python src/fetch_model.py        # add --skip-hf if the base weights are already present
 python src/build_dataset.py /path/to/export
 python src/finetune.py          # add --resume to continue from a checkpoint

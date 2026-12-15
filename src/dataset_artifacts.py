@@ -45,7 +45,8 @@ def artifact_lock(path: Path, *, shared: bool = False) -> Iterator[None]:
 
 def load_manifest(*artifacts: str) -> dict:
     if not config.DATASET_MANIFEST.is_file():
-        raise ValueError('Dataset manifest is missing. Run build_dataset.py on the intended export first.')
+        raise ValueError(f'Dataset manifest is missing at {config.DATASET_MANIFEST}. '
+                         'Select a prepared dataset or run build_dataset.py on the intended export first.')
     manifest = json.loads(config.DATASET_MANIFEST.read_text(encoding='utf-8'))
     if not isinstance(manifest, dict) or manifest.get('version') != DATASET_VERSION:
         raise ValueError('Unsupported dataset manifest. Rebuild the dataset with build_dataset.py.')

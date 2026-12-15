@@ -61,7 +61,13 @@ TRAINING_RECEIPT = RUN_OUTPUT_DIR / "training.json"
 EXPORT_RECEIPT = RUN_OUTPUT_DIR / "export.json"
 OLLAMA_FINETUNED_MODEL = f"friends-bot-{RUN_NAME}" if RUN_NAME else "friends-bot"
 
-DATA_DIR = WORK_DIR / "data"
+DATA_ROOT = WORK_DIR / "data"
+DATASET_NAME = os.environ.get("CYBEROGRE_DATASET", "")
+if DATASET_NAME and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", DATASET_NAME):
+    raise SystemExit("CYBEROGRE_DATASET must contain lowercase letters, digits, or hyphens and start with a letter or digit.")
+if DATASET_NAME in {"raw", "cache"}:
+    raise SystemExit("CYBEROGRE_DATASET names 'raw' and 'cache' are reserved.")
+DATA_DIR = DATA_ROOT / DATASET_NAME
 RAW_DATA_DIR = DATA_DIR / "raw"
 TRAIN_FILE = DATA_DIR / "train.jsonl"
 VAL_FILE = DATA_DIR / "val.jsonl"

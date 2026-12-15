@@ -18,7 +18,7 @@ class LauncherTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.patch = patch.multiple(
-            config, WORK_DIR=self.root, DATASET_MANIFEST=self.root / 'data/manifest.json',
+            config, WORK_DIR=self.root, DATASET_NAME='', DATASET_MANIFEST=self.root / 'data/manifest.json',
             RAW_DATA_DIR=self.root / 'data/raw',
             TRAIN_FILE=self.root / 'data/train.jsonl', ADAPTER_DIR=self.root / 'models/adapter',
             PARTICIPANTS_FILE=self.root / 'data/participants.json',
@@ -46,8 +46,14 @@ class LauncherTests(unittest.TestCase):
         options = Namespace(export=None, aliases=None, user_name=None)
         self.assertIsNone(prepare_dataset(options, model_ready=True))
         options.export = self.root / 'new.jsonl'
-        with self.assertRaisesRegex(ValueError, 'predate dataset receipts'):
+        with self.assertRaisesRegex(ValueError, 'No dataset manifest'):
             prepare_dataset(options, model_ready=True)
+
+    def test_registered_run_cannot_reuse_a_named_dataset_without_a_manifest(self):
+        options = Namespace(export=None, aliases=None, user_name=None)
+        with patch.object(config, 'DATASET_NAME', 'obfuscated'):
+            with self.assertRaisesRegex(ValueError, 'Set CYBEROGRE_DATASET'):
+                prepare_dataset(options, model_ready=True)
 
     def test_prepare_dataset_defaults_to_the_raw_subdirectory(self):
         manifest = {'dataset_id': 'A'}

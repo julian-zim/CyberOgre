@@ -21,7 +21,8 @@ def prompt_settings(manifest: dict) -> dict:
         receipt = read_json(config.TRAINING_RECEIPT)
         recipe = receipt['recipe']
         if recipe['dataset_id'] != manifest['dataset_id'] or recipe['prompt']['version'] != PROMPT_VERSION:
-            raise ValueError('This run was trained with a different dataset or prompt. Select its original workspace and run.')
+            raise ValueError('This run was trained with a different dataset or prompt. '
+                             'Select its original dataset and run.')
         return recipe['prompt']
     return {
         'version': PROMPT_VERSION, 'max_tokens': config.MAX_SEQ_LEN,
@@ -77,7 +78,7 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        manifest = load_manifest('participants') if config.DATASET_MANIFEST.is_file() else None
+        manifest = load_manifest('participants') if config.DATASET_NAME or config.DATASET_MANIFEST.is_file() else None
         participants = json.loads(config.PARTICIPANTS_FILE.read_text(encoding='utf-8'))
         user_name = args.user_name or (manifest and manifest.get('user_name')) or config.USER_NAME
         client = OllamaClient()

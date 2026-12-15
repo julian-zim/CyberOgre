@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -82,3 +85,30 @@ class DatasetTests(unittest.TestCase):
         self.assertEqual(chosen, sorted(set(chosen)))
         self.assertEqual(len(chosen), 8)
         self.assertEqual(list(sample_indices(3, 8, 42)), [0, 1, 2])
+
+    def test_cli_builds_separate_named_datasets_alongside_the_default(self):
+        ids = set()
+        data = self.root / 'data'
+        for dataset, sender in (('', 'Default'), ('real', 'Real'), ('obfuscated', 'Masked')):
+            rows = [self.row(day, minute, sender, 'hello there')
+                    for day in range(1, 4) for minute in range(3)]
+            source = self.write_export(f'{sender}.jsonl', rows)
+            env = dict(os.environ, CYBEROGRE_HOME=str(self.root), CYBEROGRE_DATASET=dataset)
+            subprocess.run([sys.executable, str(config.ROOT / 'build_dataset.py'), str(source)],
+                           env=env, check=True, capture_output=True, text=True)
+            directory = data / dataset
+            manifest = json.loads((directory / 'manifest.json').read_text(encoding='utf-8'))
+            ids.add(manifest['dataset_id'])
+            self.assertEqual(json.loads((directory / 'participants.json').read_text()), [sender])
+        self.assertEqual(len(ids), 3)
+        self.assertEqual(json.loads((data / 'participants.json').read_text()), ['Default'])
+        self.assertEqual(json.loads((data / 'real/participants.json').read_text()), ['Real'])
+
+    def test_cli_rejects_unsafe_or_reserved_dataset_names(self):
+        for dataset in ('../outside', 'raw', 'cache'):
+            with self.subTest(dataset=dataset):
+                env = dict(os.environ, CYBEROGRE_HOME=str(self.root), CYBEROGRE_DATASET=dataset)
+                result = subprocess.run([sys.executable, str(config.ROOT / 'build_dataset.py'), '--help'],
+                                        env=env, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('CYBEROGRE_DATASET', result.stderr)

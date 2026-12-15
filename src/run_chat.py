@@ -37,8 +37,8 @@ def has_base_weights() -> bool:
 
 def verify_dataset_selection(manifest: dict, export: Path | None, aliases: Path | None) -> None:
     if export is not None and [file_digest(resolve_export(export.expanduser()))] != manifest['source_sha256']:
-        raise ValueError('This workspace already has a dataset from another export. '
-                         'Build the intended dataset in a separate CYBEROGRE_HOME or choose its existing workspace.')
+        raise ValueError('The selected dataset was prepared from another export. '
+                         'Choose a different CYBEROGRE_DATASET.')
     if aliases is not None and object_digest(load_aliases(aliases)) != manifest['rules']['aliases_sha256']:
         raise ValueError('The supplied aliases differ from the prepared dataset. Build the intended dataset separately.')
 
@@ -48,11 +48,11 @@ def prepare_dataset(args: argparse.Namespace, model_ready: bool) -> dict | None:
         manifest = load_manifest('participants')
         verify_dataset_selection(manifest, args.export, args.aliases)
         return manifest
-    if model_ready and args.export is None and args.aliases is None:
+    if model_ready and args.export is None and args.aliases is None and not config.DATASET_NAME:
         return None  # allow chat with an older run that predates receipts
     if model_ready or config.ADAPTER_DIR.exists() or config.TRAIN_FILE.exists():
-        raise ValueError('Existing artifacts predate dataset receipts. '
-                         'Prepare a separate CYBEROGRE_HOME for training with the new workflow.')
+        raise ValueError(f'No dataset manifest at {config.DATASET_MANIFEST}. '
+                         'Set CYBEROGRE_DATASET to the dataset used by this run, or choose a new run for training.')
     export = args.export if args.export is not None else config.RAW_DATA_DIR
     flags = [str(export.expanduser().resolve())]
     if args.aliases is not None:
@@ -87,7 +87,8 @@ def prepare_model(models: dict[str, dict], manifest: dict, merge_device: str, *,
     if complete:
         require_training(manifest)
     elif receipt and receipt['recipe']['dataset_id'] != manifest['dataset_id']:
-        raise ValueError('The saved checkpoint belongs to a different dataset. Select a new CYBEROGRE_RUN.')
+        raise ValueError('The saved checkpoint belongs to a different dataset. '
+                         'Set CYBEROGRE_DATASET to its original dataset or choose a new CYBEROGRE_RUN.')
 
     fetch_flags = []
     if model_key(config.OLLAMA_BASE_MODEL) in models:
