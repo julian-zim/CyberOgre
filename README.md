@@ -40,6 +40,7 @@ python src/fetch_model.py        # add --skip-hf if the base weights are already
 python src/build_dataset.py /path/to/export
 python src/finetune.py          # add --resume to continue from a checkpoint
 python src/export_to_ollama.py   # chunked merge, GGUF conversion, and Ollama registration
+python src/build_share.py       # optional Windows bundle for a Qwen2.5 3B export
 python src/chat.py              # add --model qwen2.5:3b for the untuned baseline
 ```
 
@@ -51,7 +52,9 @@ The [Signal export script](scripts/export-chats.sh) lives in `scripts/` and the 
 
 ### Build a Windows bundle
 
-After exporting a run, select it and create a local bundle.
+Use `python src/run_chat.py --build-share` to build a local Windows bundle after export and before opening chat. The local shell shortcut enables this step. The launcher can also bundle a previously exported run. It keeps an existing `build/` and opens chat. Move that folder before bundling a different run.
+
+To bundle an exported run separately, select the same `CYBEROGRE_RUN` you used for export.
 
 ```bash
 CYBEROGRE_RUN=5ktest python src/build_share.py

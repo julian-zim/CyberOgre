@@ -17,6 +17,7 @@ The pipeline uses the original Hugging Face model weights for training. The matc
 | [`src/prompt_format.py`](../src/prompt_format.py) | Defines the shared transcript format, system prompt, completion format, and reply parsing. |
 | [`src/finetune.py`](../src/finetune.py) | Trains the QLoRA adapter on CUDA, writes checkpoints to the run's output directory, and saves the best adapter and tokenizer to its model directory. `--resume` continues from the latest checkpoint. |
 | [`src/export_to_ollama.py`](../src/export_to_ollama.py) | Merges the adapter into FP16 shards under the run's model directory, converts and quantizes with llama.cpp into `merged.gguf`, and registers it in Ollama using the baseline chat template. |
+| [`src/build_share.py`](../src/build_share.py) | Packages a completed Qwen2.5 3B export into a local Windows bundle. |
 | [`src/chat.py`](../src/chat.py) | Reads participant metadata and sends generation requests to Ollama's `/api/chat` endpoint. |
 | [`src/run_chat.py`](../src/run_chat.py) | Opens the registered Ollama model using its saved participants, or runs the missing preparation stages first. |
 | [`src/evaluate.py`](../src/evaluate.py) | Scores speaker baselines and local Ollama models, audits context truncation, and can prepare a blinded reply review. |
@@ -95,6 +96,7 @@ python src/fetch_model.py
 python src/build_dataset.py /path/to/export
 python src/finetune.py
 python src/export_to_ollama.py
+python src/build_share.py  # optional Windows bundle for a Qwen2.5 3B export
 python src/chat.py
 ```
 
@@ -119,6 +121,8 @@ The default `--merge-device chunked` reads Safetensors lazily and writes one FP1
 `--skip-merge` reconverts existing merged weights with a matching export receipt. An interrupted merge needs the normal export command so it can regenerate the shards from the saved adapter. `--model NAME` selects the Ollama registration name for a separate export test.
 
 After exporting a Qwen2.5 3B run, `python src/build_share.py` creates `build/` in the configured CyberOgre data directory. It copies the GGUF and its relative-path Modelfile, writes a Windows batch launcher, and includes the base model's redistribution license and notice. Building downloads only the public license. The launcher imports and runs the model using local Ollama. An existing `build/` is preserved.
+
+`run_chat.py --build-share` invokes the same builder after preparing a new export or validating an existing registration and before opening chat. The local shell shortcut enables it. The launcher skips packaging when `build/` already exists. Move the folder before bundling another run.
 
 ## Private and generated files
 

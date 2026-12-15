@@ -70,10 +70,12 @@ Choose a fresh run and omit the pilot limits. The example uses the existing lear
 CYBEROGRE_RUN=release python src/finetune.py --learning-rate 0.0002
 CYBEROGRE_RUN=release python src/export_to_ollama.py
 CYBEROGRE_RUN=release python src/evaluate.py --split test --limit 512 --model qwen2.5:3b --model friends-bot-release
-CYBEROGRE_RUN=release python src/run_chat.py
+CYBEROGRE_RUN=release python src/run_chat.py --build-share
 ```
 
 Reserve the test split until your settings are chosen. Use `--all` in the final evaluation for every held-out example. Model evaluation uses the registered local GGUF, the corresponding dataset and prompt receipt, and the same roster used in training.
+
+Use `--build-share` to package a Qwen2.5 3B release in the local `build/` folder before opening chat. For chat alone, leave off the flag.
 
 The original export is read in place. Prepared datasets and their manifest stay under `data/`, with derived Arrow and tokenized caches in `data/cache/`. Named models, checkpoints, receipts, and optional reports stay under `models/` and `outputs/`. Keep exports, model weights, and review files on your local approved storage. The chat and evaluation commands require a loopback Ollama server and reject cloud-backed model aliases.
 

@@ -119,6 +119,7 @@ def main() -> None:
     parser.add_argument('--user-name', help='participant to play in the chat')
     parser.add_argument('--train-examples', type=int, help='cap the number of examples in the training sample')
     parser.add_argument('--constrain-speaker', action='store_true', help='choose the next speaker before generating the reply')
+    parser.add_argument('--build-share', action='store_true', help='build a local Windows bundle before opening chat')
     args = parser.parse_args()
     if args.train_examples is not None and args.train_examples < 1:
         parser.error('--train-examples must be a positive integer.')
@@ -162,6 +163,12 @@ def main() -> None:
                     raise ValueError('This registered model has no matching training receipt. '
                                      'Select a new CYBEROGRE_RUN to train with a cap.')
                 verify_training_cap(receipt, args.train_examples)
+        if args.build_share:
+            destination = config.WORK_DIR / 'build'
+            if destination.exists() or destination.is_symlink():
+                print(f'Keeping existing bundle at {destination}. Move it to build the selected run.', flush=True)
+            else:
+                run_stage('build_share.py')
         chat_args = ['--user-name', user]
         if args.constrain_speaker:
             chat_args.append('--constrain-speaker')

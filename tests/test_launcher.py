@@ -101,6 +101,29 @@ class LauncherTests(unittest.TestCase):
                 prepare_model({}, {'dataset_id': 'A'}, 'cuda', train_examples=21)
             stage.assert_not_called()
 
+    def test_share_step_runs_after_export_before_chat_and_keeps_existing_build(self):
+        config.PARTICIPANTS_FILE.parent.mkdir()
+        config.PARTICIPANTS_FILE.write_text('["Me"]', encoding='utf-8')
+        with (
+            patch('run_chat.OllamaClient') as client,
+            patch('run_chat.llama_cpp_tools'),
+            patch('run_chat.prepare_dataset', return_value={'dataset_id': 'A', 'user_name': 'Me'}),
+            patch('run_chat.has_base_weights', return_value=True),
+            patch('run_chat.run_stage') as stage,
+        ):
+            client.return_value.models.return_value = {config.OLLAMA_BASE_MODEL: {}}
+            for flags, build_stage in [([], []), (['--build-share'], [call('build_share.py')]), (['--build-share'], [])]:
+                with self.subTest(flags=flags, build_exists=(self.root / 'build').is_dir()):
+                    with patch('sys.argv', ['run_chat.py', *flags]):
+                        main()
+                    self.assertEqual(stage.call_args_list, [
+                        call('finetune.py'), call('export_to_ollama.py', '--merge-device', 'chunked'),
+                        *build_stage, call('chat.py', '--user-name', 'Me'),
+                    ])
+                    stage.reset_mock()
+                    if build_stage:
+                        (self.root / 'build').mkdir()
+
     def test_registered_model_checks_requested_cap_against_its_training_receipt(self):
         config.PARTICIPANTS_FILE.parent.mkdir()
         config.PARTICIPANTS_FILE.write_text('["Me", "Alice"]', encoding='utf-8')
